@@ -20,7 +20,6 @@ import { Route as AuthenticatedStatsRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as AuthenticatedInboxIndexRouteImport } from './routes/_authenticated/inbox.index'
 import { Route as AuthenticatedInboxIdRouteImport } from './routes/_authenticated/inbox.$id'
-import { Route as AuthenticatedSheetIdRouteImport } from './routes/_authenticated/sheet.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -77,11 +76,6 @@ const AuthenticatedInboxIdRoute = AuthenticatedInboxIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AuthenticatedInboxRoute,
 } as any)
-const AuthenticatedSheetIdRoute = AuthenticatedSheetIdRouteImport.update({
-  id: '/sheet/$id',
-  path: '/sheet/$id',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -93,7 +87,6 @@ export interface FileRoutesByFullPath {
   '/stats': typeof AuthenticatedStatsRoute
   '/users': typeof AuthenticatedUsersRoute
   '/inbox/$id': typeof AuthenticatedInboxIdRoute
-  '/sheet/$id': typeof AuthenticatedSheetIdRoute
   '/inbox/': typeof AuthenticatedInboxIndexRoute
 }
 export interface FileRoutesByTo {
@@ -120,7 +113,6 @@ export interface FileRoutesById {
   '/_authenticated/stats': typeof AuthenticatedStatsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/_authenticated/inbox/$id': typeof AuthenticatedInboxIdRoute
-  '/_authenticated/sheet/$id': typeof AuthenticatedSheetIdRoute
   '/_authenticated/inbox/': typeof AuthenticatedInboxIndexRoute
 }
 export interface FileRouteTypes {
@@ -135,7 +127,6 @@ export interface FileRouteTypes {
     | '/stats'
     | '/users'
     | '/inbox/$id'
-    | '/sheet/$id'
     | '/inbox/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -161,7 +152,6 @@ export interface FileRouteTypes {
     | '/_authenticated/stats'
     | '/_authenticated/users'
     | '/_authenticated/inbox/$id'
-    | '/_authenticated/sheet/$id'
     | '/_authenticated/inbox/'
   fileRoutesById: FileRoutesById
 }
@@ -280,7 +270,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInboxRoute: typeof AuthenticatedInboxRouteWithChildren
   AuthenticatedStatsRoute: typeof AuthenticatedStatsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
-  AuthenticatedSheetIdRoute: typeof AuthenticatedSheetIdRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -290,7 +279,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInboxRoute: AuthenticatedInboxRouteWithChildren,
   AuthenticatedStatsRoute: AuthenticatedStatsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
-  AuthenticatedSheetIdRoute: AuthenticatedSheetIdRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
