@@ -98,7 +98,6 @@ export interface FileRoutesByTo {
   '/stats': typeof AuthenticatedStatsRoute
   '/users': typeof AuthenticatedUsersRoute
   '/inbox/$id': typeof AuthenticatedInboxIdRoute
-  '/sheet/$id': typeof AuthenticatedSheetIdRoute
   '/inbox': typeof AuthenticatedInboxIndexRoute
 }
 export interface FileRoutesById {
@@ -138,7 +137,6 @@ export interface FileRouteTypes {
     | '/stats'
     | '/users'
     | '/inbox/$id'
-    | '/sheet/$id'
     | '/inbox'
   id:
     | '__root__'
@@ -239,13 +237,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/inbox/$id'
       preLoaderRoute: typeof AuthenticatedInboxIdRouteImport
       parentRoute: typeof AuthenticatedInboxRoute
-    }
-    '/_authenticated/sheet/$id': {
-      id: '/_authenticated/sheet/$id'
-      path: '/sheet/$id'
-      fullPath: '/sheet/$id'
-      preLoaderRoute: typeof AuthenticatedSheetIdRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
     }
   }
 }
