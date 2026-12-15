@@ -81,26 +81,20 @@ async function createUserWithRole(input: {
 
 export const getSetupStatus = createServerFn({ method: "GET" }).handler(async () => {
   const db = await admin();
-  const { count } = await db
-    .from("user_roles")
-    .select("id", { count: "exact", head: true })
-    .eq("role", "supervisor");
+  const { count, error } = await db.from("profiles").select("id", { count: "exact", head: true });
+  if (error) throw new Error("تعذر التحقق من إعداد النظام");
   return { needsSetup: (count ?? 0) === 0 };
 });
 
 export const setupSupervisor = createServerFn({ method: "POST" })
   .inputValidator((d) =>
-    z
-      .object({ fullName: z.string().trim().min(2), username: usernameSchema, password: passwordSchema })
-      .parse(d),
+    z.object({ fullName: z.string().trim().min(2), username: usernameSchema, password: passwordSchema }).parse(d),
   )
   .handler(async ({ data }) => {
     const db = await admin();
-    const { count } = await db
-      .from("user_roles")
-      .select("id", { count: "exact", head: true })
-      .eq("role", "supervisor");
-    if ((count ?? 0) > 0) throw new Error("تم إعداد السوبر فايزر بالفعل");
+    const { count, error } = await db.from("profiles").select("id", { count: "exact", head: true });
+    if (error) throw new Error("تعذر التحقق من إعداد النظام");
+    if ((count ?? 0) > 0) throw new Error("تم إنشاء حسابات بالفعل؛ لا يمكن فتح إعداد المدير مرة أخرى");
     const id = await createUserWithRole({ ...data, role: "supervisor", mustChange: false });
     await logActivity({ actor_id: id, action: "account_created", target_user_id: id, details: { name: data.fullName, role: "supervisor" } });
     return { ok: true };
@@ -183,68 +177,39 @@ export const markPasswordChanged = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-const allowedExt = /\.(xlsx|xls|csv|ods)$/i;
-
 export const sendMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z
-      .object({
-        subject: z.string().trim().min(1, "اكتب عنوان الرسالة").max(200),
-        body: z.string().max(5000).default(""),
-        recipientIds: z.array(z.string().uuid()).min(1, "اختر مستلم واحد على الأقل"),
-        sheetUrl: z
-          .string()
-          .trim()
-          .regex(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]+/, "رابط جوجل شيت غير صحيح")
-          .optional()
-          .or(z.literal("")),
-        file: z
-          .object({ name: z.string().regex(allowedExt, "الملف لازم يكون Excel أو CSV"), base64: z.string() })
-          .optional(),
-      })
-      .parse(d),
+    z.object({
+      subject: z.string().trim().min(1, "اكتب عنوان الرسالة").max(200),
+      body: z.string().max(12000).default(""),
+      recipientIds: z.array(z.string().uuid()).min(1, "اختر مستلمًا واحدًا على الأقل"),
+    }).parse(d),
   )
   .handler(async ({ data, context }) => {
     const c = context as Ctx;
     if (!(await hasRole(c, "supervisor")) && !(await hasRole(c, "manager")) && !(await hasRole(c, "employee")))
       throw new Error("غير مسموح");
-    if (!data.file && !data.sheetUrl) throw new Error("أرفق شيت إكسل أو رابط جوجل شيت");
     const db = await admin();
-    let filePath: string | null = null;
-    if (data.file) {
-      const bin = Uint8Array.from(atob(data.file.base64), (c) => c.charCodeAt(0));
-      const ext = data.file.name.split(".").pop()!.toLowerCase();
-      filePath = `${crypto.randomUUID()}.${ext}`;
-      const up = await db.storage.from("sheets").upload(filePath, bin, {
-        contentType: "application/octet-stream",
-      });
-      if (up.error) throw new Error(up.error.message);
-    }
-    const sheetId = data.sheetUrl?.match(/\/d\/([A-Za-z0-9_-]+)/)?.[1];
-    const { data: msg, error } = await db
-      .from("messages")
-      .insert({
-        sender_id: context.userId,
-        subject: data.subject,
-        body: data.body,
-        file_path: filePath,
-        file_name: data.file?.name ?? null,
-        sheet_url: sheetId ? `https://docs.google.com/spreadsheets/d/${sheetId}/edit` : null,
-      })
-      .select("id")
-      .single();
+    const { data: msg, error } = await db.from("messages").insert({
+      sender_id: context.userId,
+      subject: data.subject,
+      body: data.body,
+    }).select("id").single();
     if (error) throw new Error(error.message);
-    const rec = await db
-      .from("message_recipients")
-      .insert(data.recipientIds.map((r) => ({ message_id: msg.id, recipient_id: r })));
-    if (rec.error) throw new Error(rec.error.message);
+    const rec = await db.from("message_recipients").insert(
+      data.recipientIds.map((recipient_id) => ({ message_id: msg.id, recipient_id })),
+    );
+    if (rec.error) {
+      await db.from("messages").delete().eq("id", msg.id);
+      throw new Error(rec.error.message);
+    }
     const recipients = await namesOf(data.recipientIds);
     await logActivity({
       actor_id: context.userId,
       action: "message_sent",
       message_id: msg.id,
-      details: { subject: data.subject, recipients, file: data.file?.name ?? (sheetId ? "Google Sheet" : null) },
+      details: { subject: data.subject, recipients },
     });
     return { id: msg.id };
   });
@@ -260,10 +225,9 @@ export const deleteMessage = createServerFn({ method: "POST" })
     const db = await admin();
     const { data: msg } = await db
       .from("messages")
-      .select("file_path, subject, sender_id, message_recipients(recipient_id)")
+      .select("subject, sender_id, message_recipients(recipient_id)")
       .eq("id", data.id)
       .maybeSingle();
-    if (msg?.file_path) await db.storage.from("sheets").remove([msg.file_path]);
     const { error } = await db.from("messages").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     if (msg) {
@@ -272,35 +236,6 @@ export const deleteMessage = createServerFn({ method: "POST" })
       await logActivity({ actor_id: context.userId, action: "message_deleted", message_id: data.id, details: { subject: msg.subject, sender, recipients } });
     }
     return { ok: true };
-  });
-
-export const getSheet = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    // RLS decides whether the caller may see this message at all
-    const { data: msg } = await context.supabase
-      .from("messages")
-      .select("file_path, subject")
-      .eq("id", data.id)
-      .maybeSingle();
-    if (!msg?.file_path) throw new Error("الشيت غير متاح أو تم حذفه");
-    const db = await admin();
-    await logActivity({ actor_id: context.userId, action: "sheet_opened", message_id: data.id, details: { subject: msg.subject } });
-    const { data: blob, error } = await db.storage.from("sheets").download(msg.file_path);
-    if (error || !blob) throw new Error("الشيت غير متاح أو تم حذفه");
-    const XLSX = await import("xlsx");
-    const wb = XLSX.read(new Uint8Array(await blob.arrayBuffer()), { type: "array" });
-    return {
-      sheets: wb.SheetNames.map((name) => ({
-        name,
-        rows: (
-          XLSX.utils.sheet_to_json(wb.Sheets[name]!, { header: 1, defval: "", raw: false }) as unknown[][]
-        )
-          .slice(0, 3000)
-          .map((r) => r.slice(0, 60).map((c) => String(c ?? ""))),
-      })),
-    };
   });
 
 async function findUser(username: string) {
