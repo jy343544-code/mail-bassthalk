@@ -17,7 +17,7 @@ function InboxHome() {
           </span>
         </div>
 
-        <h1 className="text-2xl font-bold">مرحبًا بك في بريد بستطهالك</h1>
+        <h1 className="text-2xl font-bold">مرحبًا بك في Luxury Routes</h1>
 
         <p className="mx-auto mt-3 max-w-sm text-sm leading-7 text-muted-foreground">
           اختر رسالة من القائمة لعرض تفاصيلها ومتابعة المراسلات مع فريق العمل.
