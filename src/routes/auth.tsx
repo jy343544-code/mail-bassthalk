@@ -14,10 +14,10 @@ export const Route = createFileRoute("/auth")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "تسجيل الدخول | بريد بستطهالك" },
-      { name: "description", content: "سجّل دخولك إلى البريد الداخلي لشركة بستطهالك" },
-      { property: "og:title", content: "تسجيل الدخول | بريد بستطهالك" },
-      { property: "og:description", content: "سجّل دخولك إلى البريد الداخلي لشركة بستطهالك" },
+      { title: "تسجيل الدخول | Luxury Routes" },
+      { name: "description", content: "سجّل دخولك إلى البريد الداخلي لشركة Luxury Routes" },
+      { property: "og:title", content: "تسجيل الدخول | Luxury Routes" },
+      { property: "og:description", content: "سجّل دخولك إلى البريد الداخلي لشركة Luxury Routes" },
     ],
   }),
   component: AuthPage,
@@ -33,7 +33,7 @@ function AuthPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="flex h-12 items-center gap-2 bg-topbar px-4 text-topbar-foreground">
-        <Mail className="size-5" /> <span className="font-semibold">بستطهالك</span>
+        <Mail className="size-5" /> <span className="font-semibold">Luxury Routes</span>
         <span className="text-sm opacity-80">· البريد الداخلي</span>
       </header>
       <div className="flex flex-1 items-center justify-center p-4">
@@ -48,7 +48,7 @@ function AuthPage() {
             <ForgotForm onBack={() => setView("login")} />
           )}
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-            <ShieldCheck className="size-3.5" /> كل عمليات الدخول بتتسجل
+            <ShieldCheck className="size-3.5" /> منصة التواصل الداخلية لشركة Luxury Routes
           </p>
         </div>
       </div>
@@ -131,8 +131,8 @@ function SetupForm() {
       }}
     >
       <div>
-        <h1 className="text-2xl">إعداد السوبر فايزر</h1>
-        <p className="text-sm text-muted-foreground">أول حساب في النظام هيكون حساب السوبر فايزر.</p>
+        <h1 className="text-2xl">إعداد المدير الرئيسي</h1>
+        <p className="text-sm text-muted-foreground">أول حساب بعد تصفير النظام هيكون المدير الرئيسي.</p>
       </div>
       <div className="space-y-2">
         <Label>الاسم بالكامل</Label>
