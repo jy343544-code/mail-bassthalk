@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/_authenticated/change-password")({
-  head: () => ({ meta: [{ title: "تغيير كلمة المرور | بريد بستطهالك" }] }),
+  head: () => ({ meta: [{ title: "تغيير كلمة المرور | Luxury Routes" }] }),
   component: ChangePassword,
 });
 
