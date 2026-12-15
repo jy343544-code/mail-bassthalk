@@ -5,8 +5,6 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import {
   ArrowRight,
-  ExternalLink,
-  FileSpreadsheet,
   Trash2,
   Users,
   Clock3,
@@ -32,7 +30,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_authenticated/inbox/$id")({
-  head: () => ({ meta: [{ title: "رسالة | بريد بستطهالك" }] }),
+  head: () => ({ meta: [{ title: "رسالة | Luxury Routes" }] }),
   component: MessagePage,
 });
 
@@ -164,7 +162,7 @@ function MessagePage() {
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">تفاصيل الرسالة</p>
-          <p className="text-xs text-muted-foreground">بريد بستطهالك</p>
+          <p className="text-xs text-muted-foreground">Luxury Routes</p>
         </div>
 
         {isStaff(me.role) && (
@@ -185,7 +183,7 @@ function MessagePage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>تأكيد حذف الرسالة</AlertDialogTitle>
                 <AlertDialogDescription>
-                  الرسالة والشيت هيتشالوا من عند كل المستلمين، والعملية هتتسجل
+                  الرسالة هتتشال من عند كل المستلمين، والعملية هتتسجل
                   في سجل العمليات. هل أنت متأكد؟
                 </AlertDialogDescription>
               </AlertDialogHeader>
@@ -328,40 +326,8 @@ function MessagePage() {
             )}
           </section>
 
-          {/* Attachment */}
-          {(m.file_path || m.sheet_url) && (
-            <section className="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
-              <div className="mb-4 flex items-center gap-2">
-                <FileSpreadsheet className="size-5 text-primary" />
-                <h2 className="font-bold">المرفقات</h2>
-              </div>
-
-              <a
-                href={m.sheet_url ? m.sheet_url.replace(/\/preview$/, "/edit") : `/sheet/${m.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group flex items-center gap-3 rounded-xl border bg-muted/40 p-4 transition-colors hover:border-primary/40 hover:bg-primary/5"
-              >
-                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                  <FileSpreadsheet className="size-6" />
-                </span>
-
-                <span className="min-w-0 flex-1">
-                  <span className="block break-words text-sm font-semibold">
-                    {m.file_name ?? "Google Sheet"}
-                  </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    {m.sheet_url ? "فتح في جوجل شيت" : "فتح المرفق"}
-                  </span>
-                </span>
-
-                <ExternalLink className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
-              </a>
-            </section>
-          )}
-
           <p className="pb-4 text-center text-xs text-muted-foreground">
-            نهاية الرسالة · بريد بستطهالك
+            نهاية الرسالة · Luxury Routes
           </p>
         </div>
       </main>
