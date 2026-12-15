@@ -28,7 +28,7 @@ type Folder = "inbox" | "sent";
 
 export const Route = createFileRoute("/_authenticated/inbox")({
   head: () => ({
-    meta: [{ title: "الرسائل | بريد بستطهالك" }],
+    meta: [{ title: "الرسائل | Luxury Routes" }],
   }),
 
   validateSearch: (
