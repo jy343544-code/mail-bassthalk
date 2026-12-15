@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export const Route = createFileRoute("/_authenticated/stats")({
-  head: () => ({ meta: [{ title: "الإحصائيات | بريد بستطهالك" }] }),
+  head: () => ({ meta: [{ title: "الإحصائيات | Luxury Routes" }] }),
   beforeLoad: ({ context }) => {
     if (!isStaff(context.me.role)) throw redirect({ to: "/inbox" });
   },
