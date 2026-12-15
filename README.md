@@ -1,28 +1,24 @@
-# Mail Bassthalk
+# Luxury Routes — Internal Communication
 
-https://lovable.dev/preview/5QFXtHRCGuO3dtOhSTgenLCnUFOnjrvY
-
-انا عايز اكمل شغل علي المشروع ده و يكون الشيت بيتفتح لكل ملف من المتصفح و ممنوع تنزيل اي تفاصيل الي ناقص كملو و عدل الثيم خلي شكلو حلو بس كده
-
-This project was built with [Lovable](https://lovable.dev).
-
-**Live app**: https://mail-bassthalk.lovable.app
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/a0ed2d4c-ab57-460e-86fe-043f7b1c4367).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+منصة التواصل الداخلي لشركة Luxury Routes، مبنية لتجمع البريد الداخلي والمحادثات والمكالمات في مساحة عمل واحدة.
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+git clone https://github.com/jy343544-code/mail-bassthalk.git
+cd mail-bassthalk
+npm install
 npm run dev
 ```
+
+## Core product direction
+
+- Outlook-style internal email: inbox, sent, compose, reading view.
+- Private one-to-one and group conversations.
+- Internal voice calls between team members.
+- Arabic RTL interface with responsive mobile layout.
+- First account setup is reserved for the initial system administrator after the account store is reset.
+
+## Security
+
+User roles are enforced on the server and message access is controlled by database Row Level Security. Never expose Supabase service-role credentials in the browser.
