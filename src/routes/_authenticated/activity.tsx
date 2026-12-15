@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/activity")({
-  head: () => ({ meta: [{ title: "سجل العمليات | بريد بستطهالك" }] }),
+  head: () => ({ meta: [{ title: "سجل العمليات | Luxury Routes" }] }),
   beforeLoad: ({ context }) => {
     if (context.me.role !== "supervisor") throw redirect({ to: "/inbox" });
   },
