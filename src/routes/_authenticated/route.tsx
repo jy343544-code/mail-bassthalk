@@ -134,7 +134,7 @@ function Layout() {
 
           <div className="min-w-0">
             <div className="truncate text-base font-extrabold tracking-tight">
-              بستطهالك
+              Luxury Routes
             </div>
 
             <div className="hidden text-xs opacity-70 sm:block">
@@ -411,7 +411,7 @@ function Layout() {
                   </div>
 
                   <div className="mt-1 truncate text-[11px] text-muted-foreground">
-                    بستطهالك Mail
+                    Luxury Routes
                   </div>
                 </div>
 
