@@ -65,8 +65,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "بريد بستطهالك" },
-      { name: "description", content: "البريد الداخلي الآمن لشركة بستطهالك" },
+      { title: "Luxury Routes" },
+      { name: "description", content: "البريد الداخلي الآمن لشركة Luxury Routes" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
