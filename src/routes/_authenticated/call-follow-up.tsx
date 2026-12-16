@@ -31,6 +31,7 @@ function CallFollowupPage() {
   const [selectedId, setSelectedId] = useState("");
   const [statusId, setStatusId] = useState("");
   const [note, setNote] = useState("");
+  const [nextFollowupAt, setNextFollowupAt] = useState("");
   const [statusLabel, setStatusLabel] = useState("");
   const [editingStatus, setEditingStatus] = useState<Status | null>(null);
   const [filter, setFilter] = useState("");
@@ -56,7 +57,7 @@ function CallFollowupPage() {
   const messageContacts = messageId ? contacts.filter((c) => c.message_id === messageId) : contacts;
   const contactedCount = messageContacts.filter((c) => latestByContact.has(c.id)).length;
   const pendingCount = messageContacts.filter((c) => !latestByContact.has(c.id)).length;
-  const answeredCount = messageContacts.filter((c) => latestByContact.get(c.id)?.statusLabel?.trim() === "تم الرد").length;
+  const answeredCount = messageContacts.filter((c) => ["تم الرد", "مهتم", "تم الاشتراك"].includes(latestByContact.get(c.id)?.statusLabel?.trim() ?? "")).length;
   const notAnsweredCount = contactedCount - answeredCount;
   const visibleContacts = messageContacts.filter((c) => {
     const last = latestByContact.get(c.id);
@@ -76,8 +77,8 @@ function CallFollowupPage() {
     onError: (e) => toast.error((e as Error).message),
   });
   const saveLog = useMutation({
-    mutationFn: () => saveCallFollowupLog({ data: { contactId: selectedId, statusId, note } }),
-    onSuccess: () => { toast.success("تم حفظ الوسم والتعليق ونقل الرقم إلى سجل المتابعة"); setNote(""); setStatusId(""); setSelectedId(""); setQueue("pending"); refresh(); },
+    mutationFn: () => saveCallFollowupLog({ data: { contactId: selectedId, statusId, note, nextFollowupAt: nextFollowupAt || null } }),
+    onSuccess: () => { toast.success("تم حفظ الوسم والتعليق ونقل الرقم إلى سجل المتابعة"); setNote(""); setStatusId(""); setNextFollowupAt(""); setSelectedId(""); setQueue("pending"); refresh(); },
     onError: (e) => toast.error((e as Error).message),
   });
   const saveStatus = useMutation({
@@ -205,7 +206,7 @@ function CallFollowupPage() {
               <h3 className="text-sm font-bold">التوزيع اليدوي</h3>
               <select value={manualEmployeeId} onChange={(e) => setManualEmployeeId(e.target.value)} className="h-10 w-full rounded-lg border bg-background px-3 text-sm">
                 <option value="">اختر الموظف</option>
-                {data.teamMembers.map((m: any) => <option key={m.userId} value={m.userId}>{m.fullName} {m.teamName ? `— ${m.teamName}` : ""}</option>)}
+                {(data.teamMembers ?? []).map((m: any) => <option key={m.userId} value={m.userId}>{m.fullName} {m.teamName ? `— ${m.teamName}` : ""}</option>)}
               </select>
               <p className="text-xs text-muted-foreground">بعد اختيار الموظف، استخدم زر «إسناد» بجوار الرقم في قائمة الطلاب.</p>
             </div>
@@ -285,7 +286,21 @@ function CallFollowupPage() {
             <h2 className="font-bold">3. تسجيل نتيجة المكالمة</h2>
             {!selected ? <p className="py-8 text-center text-sm text-muted-foreground">اختار رقمًا من القائمة لبدء تسجيل المكالمة.</p> : <>
               <div className="rounded-xl bg-muted/40 p-3"><div className="font-bold">{selected.full_name || "بدون اسم"}</div><div dir="ltr" className="mt-1 font-mono text-sm">{selected.phone}</div><a href={`tel:${selected.phone}`} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"><Phone className="size-4" /> اتصال</a><p className="mt-2 text-xs text-muted-foreground">بعد انتهاء المكالمة، ارجع واختر النتيجة يدويًا؛ الهاتف لا يرسل حالة الرد تلقائيًا.</p></div>
-              <label className="block space-y-1 text-sm"><span className="font-semibold">نتيجة المكالمة</span><select value={statusId} onChange={(e) => setStatusId(e.target.value)} className="h-11 w-full rounded-xl border bg-background px-3"><option value="">اختر الحالة</option>{statuses.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
+              <label className="block space-y-1 text-sm"><span className="font-semibold">نتيجة المكالمة</span><select value={statusId} onChange={(e) => {
+                const nextStatusId = e.target.value;
+                setStatusId(nextStatusId);
+                const label = statuses.find((s) => s.id === nextStatusId)?.label ?? "";
+                if (label.includes("لم يرد") || label.includes("إعادة")) {
+                  const tomorrow = new Date();
+                  tomorrow.setDate(tomorrow.getDate() + 1);
+                  setNextFollowupAt(new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 10));
+                } else {
+                  setNextFollowupAt("");
+                }
+              }} className="h-11 w-full rounded-xl border bg-background px-3"><option value="">اختر الحالة</option>{statuses.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
+              {(statuses.find((s) => s.id === statusId)?.label.includes("لم يرد") || statuses.find((s) => s.id === statusId)?.label.includes("إعادة")) && (
+                <label className="block space-y-1 text-sm"><span className="font-semibold">موعد إعادة التواصل</span><input type="date" value={nextFollowupAt} onChange={(e) => setNextFollowupAt(e.target.value)} min={new Date().toISOString().slice(0, 10)} className="h-11 w-full rounded-xl border bg-background px-3" /></label>
+              )}
               <label className="block space-y-1 text-sm"><span className="font-semibold">التعليق (مطلوب لنقل الرقم من القائمة)</span><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={2000} placeholder="اكتب نتيجة المكالمة أو سبب عدم الرد أو موعد إعادة الاتصال..." className="w-full rounded-xl border bg-background p-3" /></label>
               <button disabled={!statusId || !note.trim() || saveLog.isPending} onClick={() => saveLog.mutate()} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary font-bold text-primary-foreground disabled:opacity-50"><Save className="size-4" /> {saveLog.isPending ? "جارٍ الحفظ..." : "حفظ الوسم والتعليق"}</button>
             </>}
