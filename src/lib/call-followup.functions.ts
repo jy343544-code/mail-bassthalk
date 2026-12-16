@@ -450,3 +450,90 @@ export const assignCallFollowupContacts = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true, count: Number(count ?? 0) };
   });
+
+
+export const getStudentFollowupStats = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = context as Ctx;
+    const db: any = ctx.supabase;
+    const contacts: any[] = [];
+    const logs: any[] = [];
+    for (let page = 0; ; page++) {
+      const { data, error } = await db.from("call_followup_contacts")
+        .select("id, assigned_to, created_at, next_followup_at")
+        .order("created_at", { ascending: false }).range(page * 1000, page * 1000 + 999);
+      if (error) throw new Error(error.message);
+      contacts.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    for (let page = 0; ; page++) {
+      const { data, error } = await db.from("call_followup_logs")
+        .select("id, contact_id, status_id, employee_id, created_at")
+        .order("created_at", { ascending: false }).range(page * 1000, page * 1000 + 999);
+      if (error) throw new Error(error.message);
+      logs.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    const { data: statuses, error: statusError } = await db.from("call_followup_statuses").select("id, label");
+    if (statusError) throw new Error(statusError.message);
+    const statusNames = new Map((statuses ?? []).map((s: any) => [s.id, s.label]));
+    const employeeIds = [...new Set([
+      ...contacts.map((c: any) => c.assigned_to).filter(Boolean),
+      ...logs.map((l: any) => l.employee_id),
+    ])];
+    const { data: profiles, error: profilesError } = employeeIds.length
+      ? await db.from("profiles").select("id, full_name").in("id", employeeIds)
+      : { data: [], error: null };
+    if (profilesError) throw new Error(profilesError.message);
+    const employeeNames = new Map((profiles ?? []).map((p: any) => [p.id, p.full_name]));
+    const cairoDateKey = (date: Date) => new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(date);
+    const today = cairoDateKey(new Date());
+    const latestByContact = new Map<string, any>();
+    for (const log of logs) if (!latestByContact.has(log.contact_id)) latestByContact.set(log.contact_id, log);
+    const byEmployee = new Map<string, any>();
+    const ensureEmployee = (id: string) => {
+      if (!byEmployee.has(id)) byEmployee.set(id, {
+        id, name: employeeNames.get(id) ?? "موظف", assigned: 0,
+        contacted: 0, callsToday: 0, totalCalls: 0, enrolled: 0,
+      });
+      return byEmployee.get(id);
+    };
+    for (const contact of contacts) if (contact.assigned_to) ensureEmployee(contact.assigned_to).assigned += 1;
+    const contactedByEmployee = new Map<string, Set<string>>();
+    const daily = new Map<string, number>();
+    for (const log of logs) {
+      const employee = ensureEmployee(log.employee_id);
+      employee.totalCalls += 1;
+      const day = cairoDateKey(new Date(log.created_at));
+      daily.set(day, (daily.get(day) ?? 0) + 1);
+      if (day === today) employee.callsToday += 1;
+      if (!contactedByEmployee.has(log.employee_id)) contactedByEmployee.set(log.employee_id, new Set());
+      contactedByEmployee.get(log.employee_id)!.add(log.contact_id);
+    }
+    for (const [id, ids] of contactedByEmployee) ensureEmployee(id).contacted = ids.size;
+    let enrolled = 0, interested = 0, notAnswered = 0;
+    for (const log of latestByContact.values()) {
+      const label = String(statusNames.get(log.status_id) ?? "");
+      if (label.includes("اشتراك")) { enrolled += 1; ensureEmployee(log.employee_id).enrolled += 1; }
+      else if (label.includes("مهتم")) interested += 1;
+      else if (label.includes("لم يرد") || label.includes("لم يتم الرد")) notAnswered += 1;
+    }
+    const days = Array.from({ length: 14 }, (_, index) => {
+      const day = cairoDateKey(new Date(Date.now() - (13 - index) * 86400000));
+      return { day, count: daily.get(day) ?? 0 };
+    });
+    const assigned = contacts.filter((c: any) => !!c.assigned_to).length;
+    const contacted = new Set(logs.map((l: any) => l.contact_id)).size;
+    const dueFollowups = contacts.filter((c: any) => c.next_followup_at && c.next_followup_at <= today).length;
+    return {
+      total: contacts.length, assigned, unassigned: contacts.length - assigned, contacted,
+      callsToday: logs.filter((l: any) => cairoDateKey(new Date(l.created_at)) === today).length,
+      enrolled, interested, notAnswered, dueFollowups,
+      conversionRate: contacted ? Math.round((enrolled / contacted) * 100) : 0,
+      days,
+      byEmployee: [...byEmployee.values()].sort((a, b) => b.enrolled - a.enrolled || b.callsToday - a.callsToday),
+    };
+  });
