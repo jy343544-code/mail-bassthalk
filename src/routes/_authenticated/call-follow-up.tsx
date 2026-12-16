@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { PhoneCall, RefreshCw, Save, Settings2, UserRound, Phone, FileSpreadsheet, CheckCircle2, Clock3, ListFilter } from "lucide-react";
 import {
   assignCallFollowupContacts,
+  updateCallFollowupContact,
   deactivateCallFollowupStatus,
   getCallFollowupSheetPreview,
   getCallFollowupWorkspace,
@@ -32,6 +33,12 @@ function CallFollowupPage() {
   const [statusId, setStatusId] = useState("");
   const [note, setNote] = useState("");
   const [nextFollowupAt, setNextFollowupAt] = useState("");
+  const [editingContact, setEditingContact] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editGovernorate, setEditGovernorate] = useState("");
+  const [editGrade, setEditGrade] = useState("");
+  const [editSource, setEditSource] = useState("");
   const [statusLabel, setStatusLabel] = useState("");
   const [editingStatus, setEditingStatus] = useState<Status | null>(null);
   const [filter, setFilter] = useState("");
@@ -76,9 +83,17 @@ function CallFollowupPage() {
     onSuccess: (r) => { toast.success(`تم استيراد ${r.count} رقم (${r.uniquePhones} رقم فريد) من ${r.sheetsScanned} شيت`); refresh(); },
     onError: (e) => toast.error((e as Error).message),
   });
+  const saveContact = useMutation({
+    mutationFn: () => updateCallFollowupContact({ data: {
+      contactId: selectedId, fullName: editName, phone: editPhone,
+      governorate: editGovernorate, grade: editGrade, source: editSource,
+    }}),
+    onSuccess: () => { toast.success("تم تحديث بيانات الطالب"); setEditingContact(false); refresh(); },
+    onError: (e) => toast.error((e as Error).message),
+  });
   const saveLog = useMutation({
     mutationFn: () => saveCallFollowupLog({ data: { contactId: selectedId, statusId, note, nextFollowupAt: nextFollowupAt || null } }),
-    onSuccess: () => { toast.success("تم حفظ الوسم والتعليق ونقل الرقم إلى سجل المتابعة"); setNote(""); setStatusId(""); setNextFollowupAt(""); setSelectedId(""); setQueue("pending"); refresh(); },
+    onSuccess: () => { toast.success("تم حفظ الوسم والتعليق ونقل الرقم إلى سجل المتابعة"); setNote(""); setStatusId(""); setNextFollowupAt(""); setEditingContact(false); setSelectedId(""); setQueue("pending"); refresh(); },
     onError: (e) => toast.error((e as Error).message),
   });
   const saveStatus = useMutation({
@@ -247,7 +262,7 @@ function CallFollowupPage() {
                 return (
                   <div key={c.id} className={`rounded-xl border p-3 transition ${selectedId === c.id ? "border-primary bg-primary/5" : ""}`}>
                     <div className="flex items-start gap-2">
-                      <button onClick={() => { setSelectedId(c.id); setStatusId(""); setNote(""); }} className="min-w-0 flex-1 text-right hover:opacity-90">
+                      <button onClick={() => { setSelectedId(c.id); setStatusId(""); setNote(""); setEditingContact(false); setEditName(c.full_name || ""); setEditPhone(c.phone); setEditGovernorate(c.governorate || ""); setEditGrade(c.grade || ""); setEditSource(c.source || ""); }} className="min-w-0 flex-1 text-right hover:opacity-90">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold">{c.full_name || "بدون اسم"}</span>
                           <span className="text-xs text-muted-foreground">{c.grade || c.source_sheet || "طالب"}{c.governorate ? ` · ${c.governorate}` : ""}</span>
@@ -285,7 +300,24 @@ function CallFollowupPage() {
           <div className="rounded-2xl border bg-card p-4 shadow-sm space-y-4">
             <h2 className="font-bold">3. تسجيل نتيجة المكالمة</h2>
             {!selected ? <p className="py-8 text-center text-sm text-muted-foreground">اختار رقمًا من القائمة لبدء تسجيل المكالمة.</p> : <>
-              <div className="rounded-xl bg-muted/40 p-3"><div className="font-bold">{selected.full_name || "بدون اسم"}</div><div dir="ltr" className="mt-1 font-mono text-sm">{selected.phone}</div><a href={`tel:${selected.phone}`} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"><Phone className="size-4" /> اتصال</a><p className="mt-2 text-xs text-muted-foreground">بعد انتهاء المكالمة، ارجع واختر النتيجة يدويًا؛ الهاتف لا يرسل حالة الرد تلقائيًا.</p></div>
+              <div className="rounded-xl bg-muted/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-bold">{selected.full_name || "بدون اسم"}</div><button type="button" onClick={() => setEditingContact((v) => !v)} className="text-xs font-bold text-primary underline">{editingContact ? "إلغاء التعديل" : "تعديل بيانات الطالب"}</button></div>
+                <div dir="ltr" className="mt-1 font-mono text-sm">{selected.phone}</div>
+                <a href={`tel:${selected.phone}`} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"><Phone className="size-4" /> اتصال</a>
+                <p className="mt-2 text-xs text-muted-foreground">بعد انتهاء المكالمة، ارجع واختر النتيجة يدويًا؛ الهاتف لا يرسل حالة الرد تلقائيًا.</p>
+              </div>
+              {editingContact && (
+                <form onSubmit={(e) => { e.preventDefault(); saveContact.mutate(); }} className="space-y-3 rounded-xl border p-3">
+                  <label className="block space-y-1 text-sm"><span className="font-semibold">اسم الطالب</span><input value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={180} className="h-10 w-full rounded-lg border bg-background px-3" /></label>
+                  <label className="block space-y-1 text-sm"><span className="font-semibold">رقم الهاتف</span><input dir="ltr" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} maxLength={20} className="h-10 w-full rounded-lg border bg-background px-3 text-left" required /></label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1 text-sm"><span className="font-semibold">المحافظة</span><input value={editGovernorate} onChange={(e) => setEditGovernorate(e.target.value)} maxLength={100} className="h-10 w-full rounded-lg border bg-background px-3" /></label>
+                    <label className="space-y-1 text-sm"><span className="font-semibold">الصف الدراسي</span><input value={editGrade} onChange={(e) => setEditGrade(e.target.value)} maxLength={80} className="h-10 w-full rounded-lg border bg-background px-3" /></label>
+                  </div>
+                  <label className="block space-y-1 text-sm"><span className="font-semibold">مصدر الطالب</span><input value={editSource} onChange={(e) => setEditSource(e.target.value)} maxLength={120} className="h-10 w-full rounded-lg border bg-background px-3" /></label>
+                  <button type="submit" disabled={!editPhone.trim() || saveContact.isPending} className="h-10 w-full rounded-lg bg-primary font-bold text-primary-foreground disabled:opacity-50">{saveContact.isPending ? "جارٍ الحفظ..." : "حفظ بيانات الطالب"}</button>
+                </form>
+              )}
               <label className="block space-y-1 text-sm"><span className="font-semibold">نتيجة المكالمة</span><select value={statusId} onChange={(e) => {
                 const nextStatusId = e.target.value;
                 setStatusId(nextStatusId);

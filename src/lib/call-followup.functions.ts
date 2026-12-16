@@ -100,6 +100,9 @@ function normalizeDigits(value: string) {
 
 const PHONE_HEADER = /(phone|mobile|telephone|tel|whatsapp|wa|موبايل|محمول|تليفون|هاتف|رقم\s*(الهاتف|الموبايل|المحمول|التليفون|الواتساب))/i;
 const NAME_HEADER = /(full.?name|customer.?name|student.?name|client.?name|name|الاسم|اسم\s*(العميل|الطالب|الموظف|الشخص))/i;
+const GOVERNORATE_HEADER = /(governorate|province|city|region|محافظة|المحافظة|المدينة)/i;
+const GRADE_HEADER = /(grade|class|level|school.?year|الصف|السنة الدراسية|المرحلة)/i;
+const SOURCE_HEADER = /(source|referral|origin|مصدر|المصدر)/i;
 
 function extractPhoneNumbers(value: unknown, allowGeneric = false): string[] {
   const text = normalizeDigits(String(value ?? ""));
@@ -150,6 +153,10 @@ function detectNameColumn(headers: unknown[]): number {
 
 function detectPhoneColumns(headers: unknown[]): number[] {
   return headers.map((value, index) => PHONE_HEADER.test(normalizeDigits(String(value ?? "")).trim()) ? index : -1).filter((index) => index >= 0);
+}
+
+function detectColumn(headers: unknown[], pattern: RegExp): number {
+  return headers.findIndex((value) => pattern.test(normalizeDigits(String(value ?? "")).trim()));
 }
 
 export const getCallFollowupSheetPreview = createServerFn({ method: "POST" })
@@ -231,6 +238,9 @@ export const syncCallFollowupContacts = createServerFn({ method: "POST" })
       const headers = rows[headerRow] ?? [];
       const detectedNameColumn = detectNameColumn(headers);
       const detectedPhoneColumns = detectPhoneColumns(headers);
+      const governorateColumn = detectColumn(headers, GOVERNORATE_HEADER);
+      const gradeColumn = detectColumn(headers, GRADE_HEADER);
+      const sourceColumn = detectColumn(headers, SOURCE_HEADER);
       let sheetPhones = 0;
       for (let rowIndex = headerRow + 1; rowIndex < rows.length && rowIndex <= headerRow + 10000; rowIndex++) {
         const row = rows[rowIndex] ?? [];
@@ -264,6 +274,9 @@ export const syncCallFollowupContacts = createServerFn({ method: "POST" })
               phone_index: phoneIndex,
               full_name: name.slice(0, 180),
               phone,
+              governorate: governorateColumn >= 0 ? String(row[governorateColumn] ?? "").trim().slice(0, 100) : "",
+              grade: gradeColumn >= 0 ? String(row[gradeColumn] ?? "").trim().slice(0, 80) : "",
+              source: sourceColumn >= 0 ? String(row[sourceColumn] ?? "").trim().slice(0, 120) : sheetName.slice(0, 120),
             });
             sheetPhones++;
           }
@@ -536,4 +549,34 @@ export const getStudentFollowupStats = createServerFn({ method: "GET" })
       days,
       byEmployee: [...byEmployee.values()].sort((a, b) => b.enrolled - a.enrolled || b.callsToday - a.callsToday),
     };
+  });
+
+
+export const updateCallFollowupContact = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    contactId: z.string().uuid(),
+    fullName: z.string().trim().max(180).default(""),
+    phone: z.string().trim().min(7).max(20).regex(/^[+0-9٠-٩۰-۹() .-]+$/),
+    governorate: z.string().trim().max(100).default(""),
+    grade: z.string().trim().max(80).default(""),
+    source: z.string().trim().max(120).default(""),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const ctx = context as Ctx;
+    const { data: updated, error } = await ctx.supabase.from("call_followup_contacts")
+      .update({
+        full_name: data.fullName,
+        phone: data.phone,
+        governorate: data.governorate,
+        grade: data.grade,
+        source: data.source,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.contactId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!updated) throw new Error("لا يمكن تعديل هذا الطالب أو أن السجل لم يعد متاحًا");
+    return { ok: true };
   });
