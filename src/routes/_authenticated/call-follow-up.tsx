@@ -66,7 +66,7 @@ function CallFollowupPage() {
   const contactedCount = messageContacts.filter((c) => latestByContact.has(c.id)).length;
   const pendingCount = messageContacts.filter((c) => !latestByContact.has(c.id)).length;
   const answeredCount = messageContacts.filter((c) => ["تم الرد", "مهتم", "تم الاشتراك"].includes(latestByContact.get(c.id)?.statusLabel?.trim() ?? "")).length;
-  const notAnsweredCount = contactedCount - answeredCount;
+  const notAnsweredCount = messageContacts.filter((c) => ["لم يرد", "لم يتم الرد"].includes(latestByContact.get(c.id)?.statusLabel?.trim() ?? "")).length;
   const todayDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
   const dueCount = messageContacts.filter((c) => !!c.next_followup_at && c.next_followup_at <= todayDate).length;
   const visibleContacts = messageContacts.filter((c) => {
@@ -299,8 +299,8 @@ function CallFollowupPage() {
                         </div>
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                           <span dir="ltr" className="font-mono text-sm">{c.phone}</span>
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${!last ? "bg-muted text-muted-foreground" : last.statusLabel.trim() === "تم الرد" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>
-                            {!last ? <Clock3 className="size-3" /> : last.statusLabel.trim() === "تم الرد" ? <CheckCircle2 className="size-3" /> : <Clock3 className="size-3" />}
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${!last ? "bg-muted text-muted-foreground" : ["تم الرد", "مهتم", "تم الاشتراك"].includes(last.statusLabel.trim()) ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>
+                            {!last ? <Clock3 className="size-3" /> : ["تم الرد", "مهتم", "تم الاشتراك"].includes(last.statusLabel.trim()) ? <CheckCircle2 className="size-3" /> : <Clock3 className="size-3" />}
                             {last ? last.statusLabel : "بانتظار الاتصال"}
                           </span>
                         </div>
