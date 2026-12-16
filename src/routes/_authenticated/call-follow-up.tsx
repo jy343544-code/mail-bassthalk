@@ -73,7 +73,8 @@ function CallFollowupPage() {
     const last = latestByContact.get(c.id);
     const matchesQueue = queue === "all" || (queue === "pending" && !last) ||
       (queue === "answered" && ["تم الرد", "مهتم", "تم الاشتراك"].includes(last?.statusLabel?.trim() ?? "")) ||
-      (queue === "not_answered" && !!last && ["لم يرد", "لم يتم الرد"].includes(last.statusLabel?.trim() ?? "")) ||\n      (queue === "due" && !!c.next_followup_at && c.next_followup_at <= todayDate);
+      (queue === "not_answered" && !!last && ["لم يرد", "لم يتم الرد"].includes(last.statusLabel?.trim() ?? "")) ||
+      (queue === "due" && !!c.next_followup_at && c.next_followup_at <= todayDate);
     const matchesSearch = !filter || c.full_name.toLowerCase().includes(filter.toLowerCase()) || c.phone.includes(filter);
     return matchesQueue && matchesSearch;
   });
@@ -275,7 +276,8 @@ function CallFollowupPage() {
             {[
               { id: "pending", label: "لم تتم المتابعة", count: pendingCount },
               { id: "answered", label: "تم الرد", count: answeredCount },
-              { id: "not_answered", label: "لم يتم الرد", count: notAnsweredCount },\n              { id: "due", label: "مواعيد مستحقة", count: dueCount },
+              { id: "not_answered", label: "لم يتم الرد", count: notAnsweredCount },
+              { id: "due", label: "مواعيد مستحقة", count: dueCount },
               { id: "all", label: "كل الأرقام", count: messageContacts.length },
             ].map((item) => <button key={item.id} onClick={() => { setQueue(item.id as typeof queue); setSelectedId(""); }} className={`rounded-xl border p-2 text-right transition ${queue === item.id ? "border-primary bg-primary/10" : "hover:bg-accent"}`}>
               <span className="block text-xs text-muted-foreground">{item.label}</span><span className="mt-1 block text-lg font-extrabold tabular-nums">{item.count}</span>
