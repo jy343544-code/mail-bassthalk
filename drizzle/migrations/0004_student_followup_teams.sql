@@ -3,11 +3,10 @@
 
 create table public.teams (
   id uuid primary key default gen_random_uuid(),
-  name text not null,
+  name text not null unique,
   leader_id uuid not null references auth.users(id) on delete restrict,
   created_by uuid not null references auth.users(id),
-  created_at timestamptz not null default now(),
-  unique (name)
+  created_at timestamptz not null default now()
 );
 
 create table public.team_members (
@@ -53,15 +52,30 @@ alter table public.teams enable row level security;
 alter table public.team_members enable row level security;
 alter table public.call_followup_assignments enable row level security;
 
+-- This narrowly scoped helper avoids recursive RLS when a team member reads their team.
+create or replace function public.is_team_member(_team_id uuid, _user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select _user_id = (select auth.uid())
+    and exists (
+      select 1 from public.team_members tm
+      where tm.team_id = _team_id and tm.user_id = _user_id
+    );
+$function$;
+
+revoke all on function public.is_team_member(uuid, uuid) from public, anon;
+grant execute on function public.is_team_member(uuid, uuid) to authenticated;
+
 create policy "teams visible to their members and supervisors"
 on public.teams for select to authenticated
 using (
   public.has_role((select auth.uid()), 'supervisor')
   or leader_id = (select auth.uid())
-  or exists (
-    select 1 from public.team_members tm
-    where tm.team_id = teams.id and tm.user_id = (select auth.uid())
-  )
+  or public.is_team_member(id, (select auth.uid()))
 );
 
 create policy "supervisors manage teams"
@@ -147,6 +161,47 @@ with check (
   )
 );
 
+-- Employees cannot change ownership/team assignment fields directly.
+create or replace function public.guard_call_contact_assignment()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $function$
+begin
+  if not public.has_role(auth.uid(), 'supervisor')
+    and not public.has_role(auth.uid(), 'manager') then
+    if new.assigned_to is distinct from old.assigned_to
+      or new.assigned_team_id is distinct from old.assigned_team_id
+      or new.assigned_by is distinct from old.assigned_by
+      or new.assigned_at is distinct from old.assigned_at then
+      raise exception 'لا يمكن للموظف تغيير مسؤولية الرقم';
+    end if;
+  end if;
+
+  if public.has_role(auth.uid(), 'manager')
+    and not public.has_role(auth.uid(), 'supervisor')
+    and new.assigned_to is distinct from old.assigned_to
+    and not exists (
+      select 1
+      from public.team_members tm
+      join public.teams t on t.id = tm.team_id
+      join public.user_roles ur on ur.user_id = tm.user_id and ur.role = 'employee'
+      where tm.user_id = new.assigned_to
+        and tm.team_id = new.assigned_team_id
+        and t.leader_id = auth.uid()
+    ) then
+    raise exception 'يمكنك إسناد الرقم لموظف من فريقك فقط';
+  end if;
+
+  return new;
+end;
+$function$;
+
+drop trigger if exists guard_call_contact_assignment on public.call_followup_contacts;
+create trigger guard_call_contact_assignment
+before update on public.call_followup_contacts
+for each row execute function public.guard_call_contact_assignment();
+
 drop policy if exists "read_own_call_logs" on public.call_followup_logs;
 drop policy if exists "insert_own_call_logs" on public.call_followup_logs;
 drop policy if exists "read own call logs or staff" on public.call_followup_logs;
@@ -175,7 +230,16 @@ with check (
   and exists (
     select 1 from public.call_followup_contacts c
     where c.id = call_followup_logs.contact_id
-      and c.assigned_to = (select auth.uid())
+      and (
+        c.assigned_to = (select auth.uid())
+        or (
+          public.has_role((select auth.uid()), 'manager')
+          and exists (
+            select 1 from public.teams t
+            where t.id = c.assigned_team_id and t.leader_id = (select auth.uid())
+          )
+        )
+      )
   )
 );
 
@@ -262,7 +326,10 @@ begin
   if exists (
     select 1
     from unnest(p_employee_ids) as e(id)
-    where not public.has_role(e.id, 'employee')
+    where not exists (
+      select 1 from public.user_roles ur
+      where ur.user_id = e.id and ur.role = 'employee'
+    )
   ) then
     raise exception 'يمكن توزيع الأرقام على حسابات الموظفين فقط';
   end if;
