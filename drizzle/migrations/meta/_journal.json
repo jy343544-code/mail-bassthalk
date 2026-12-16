@@ -43,6 +43,13 @@
       "when": 1797553000000,
       "tag": "0005_activate_student_followup_statuses",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797554000000,
+      "tag": "0006_fix_team_rls_recursion",
+      "breakpoints": true
     }
   ]
 }
