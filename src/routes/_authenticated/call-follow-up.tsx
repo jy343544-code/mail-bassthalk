@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import * as XLSX from "xlsx";
 import { toast } from "sonner";
-import { PhoneCall, RefreshCw, Save, Settings2, UserRound, Phone, FileSpreadsheet, CheckCircle2, Clock3, ListFilter } from "lucide-react";
+import { PhoneCall, RefreshCw, Save, Settings2, UserRound, Phone, FileSpreadsheet, CheckCircle2, Clock3, ListFilter, Download } from "lucide-react";
 import {
   assignCallFollowupContacts,
   updateCallFollowupContact,
@@ -42,7 +43,7 @@ function CallFollowupPage() {
   const [statusLabel, setStatusLabel] = useState("");
   const [editingStatus, setEditingStatus] = useState<Status | null>(null);
   const [filter, setFilter] = useState("");
-  const [queue, setQueue] = useState<"pending" | "answered" | "not_answered" | "all">("pending");
+  const [queue, setQueue] = useState<"pending" | "answered" | "not_answered" | "due" | "all">("pending");
   const [manualEmployeeId, setManualEmployeeId] = useState("");
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
 
@@ -66,14 +67,38 @@ function CallFollowupPage() {
   const pendingCount = messageContacts.filter((c) => !latestByContact.has(c.id)).length;
   const answeredCount = messageContacts.filter((c) => ["تم الرد", "مهتم", "تم الاشتراك"].includes(latestByContact.get(c.id)?.statusLabel?.trim() ?? "")).length;
   const notAnsweredCount = contactedCount - answeredCount;
+  const todayDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
+  const dueCount = messageContacts.filter((c) => !!c.next_followup_at && c.next_followup_at <= todayDate).length;
   const visibleContacts = messageContacts.filter((c) => {
     const last = latestByContact.get(c.id);
     const matchesQueue = queue === "all" || (queue === "pending" && !last) ||
       (queue === "answered" && ["تم الرد", "مهتم", "تم الاشتراك"].includes(last?.statusLabel?.trim() ?? "")) ||
-      (queue === "not_answered" && !!last && ["لم يرد", "لم يتم الرد"].includes(last.statusLabel?.trim() ?? ""));
+      (queue === "not_answered" && !!last && ["لم يرد", "لم يتم الرد"].includes(last.statusLabel?.trim() ?? "")) ||\n      (queue === "due" && !!c.next_followup_at && c.next_followup_at <= todayDate);
     const matchesSearch = !filter || c.full_name.toLowerCase().includes(filter.toLowerCase()) || c.phone.includes(filter);
     return matchesQueue && matchesSearch;
   });
+
+  const exportContacts = () => {
+    const rows = messageContacts.map((c) => {
+      const last = latestByContact.get(c.id);
+      const employee = data?.teamMembers?.find((m: any) => m.userId === c.assigned_to);
+      return {
+        "اسم الطالب": c.full_name,
+        "رقم الهاتف": c.phone,
+        "المحافظة": c.governorate || "",
+        "الصف الدراسي": c.grade || "",
+        "مصدر الطالب": c.source || "",
+        "الحالة": last?.statusLabel || "بانتظار المتابعة",
+        "آخر ملاحظة": last?.note || "",
+        "موعد إعادة التواصل": c.next_followup_at || "",
+        "الموظف المسؤول": employee?.fullName || "",
+      };
+    });
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "الطلاب");
+    XLSX.writeFile(workbook, `student-followup-${todayDate}.xlsx`);
+  };
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["call-followup-workspace"] });
   const sync = useMutation({
@@ -242,12 +267,15 @@ function CallFollowupPage() {
 
       <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
         <section className="rounded-2xl border bg-card p-4 shadow-sm space-y-3">
-          <div className="flex items-center justify-between gap-2"><h2 className="font-bold flex items-center gap-2"><ListFilter className="size-4" /> 2. قائمة المتابعة</h2><span className="text-xs text-muted-foreground">{visibleContacts.length} رقم</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold flex items-center gap-2"><ListFilter className="size-4" /> 2. قائمة الطلاب</h2>
+            <div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">{visibleContacts.length} رقم</span><button onClick={exportContacts} disabled={!messageContacts.length} className="inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-bold hover:bg-accent disabled:opacity-40"><Download className="size-4" /> تصدير Excel</button></div>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             {[
               { id: "pending", label: "لم تتم المتابعة", count: pendingCount },
               { id: "answered", label: "تم الرد", count: answeredCount },
-              { id: "not_answered", label: "لم يتم الرد", count: notAnsweredCount },
+              { id: "not_answered", label: "لم يتم الرد", count: notAnsweredCount },\n              { id: "due", label: "مواعيد مستحقة", count: dueCount },
               { id: "all", label: "كل الأرقام", count: messageContacts.length },
             ].map((item) => <button key={item.id} onClick={() => { setQueue(item.id as typeof queue); setSelectedId(""); }} className={`rounded-xl border p-2 text-right transition ${queue === item.id ? "border-primary bg-primary/10" : "hover:bg-accent"}`}>
               <span className="block text-xs text-muted-foreground">{item.label}</span><span className="mt-1 block text-lg font-extrabold tabular-nums">{item.count}</span>
