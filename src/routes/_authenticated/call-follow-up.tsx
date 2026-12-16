@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PhoneCall, RefreshCw, Save, Settings2, UserRound, Phone, FileSpreadsheet, CheckCircle2, Clock3, ListFilter } from "lucide-react";
 import {
-  assignCallFollowupContacts,
   deactivateCallFollowupStatus,
   getCallFollowupSheetPreview,
   getCallFollowupWorkspace,
@@ -14,11 +13,11 @@ import {
 } from "@/lib/call-followup.functions";
 
 export const Route = createFileRoute("/_authenticated/call-follow-up")({
-  head: () => ({ meta: [{ title: "متابعة الطلاب | بستطهالك" }] }),
+  head: () => ({ meta: [{ title: "متابعة المكالمات | بستطهالك" }] }),
   component: CallFollowupPage,
 });
 
-type Contact = { id: string; message_id: string; source_sheet: string; source_row: number; phone_index: number; full_name: string; phone: string; assigned_to?: string | null; assigned_team_id?: string | null; assigned_at?: string | null; next_followup_at?: string | null; governorate?: string; grade?: string; source?: string };
+type Contact = { id: string; message_id: string; source_sheet: string; source_row: number; phone_index: number; full_name: string; phone: string };
 type Status = { id: string; label: string; is_active: boolean; sort_order: number };
 type Log = { id: string; contact_id: string; status_id: string; note: string; created_at: string; employeeName: string; statusLabel: string; contact: Contact | null };
 
@@ -35,8 +34,6 @@ function CallFollowupPage() {
   const [editingStatus, setEditingStatus] = useState<Status | null>(null);
   const [filter, setFilter] = useState("");
   const [queue, setQueue] = useState<"pending" | "answered" | "not_answered" | "all">("pending");
-  const [manualEmployeeId, setManualEmployeeId] = useState("");
-  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
 
   const preview = useQuery({
     queryKey: ["call-followup-preview", messageId],
@@ -53,7 +50,7 @@ function CallFollowupPage() {
     for (const log of logs) if (!map.has(log.contact_id)) map.set(log.contact_id, log);
     return map;
   }, [logs]);
-  const messageContacts = messageId ? contacts.filter((c) => c.message_id === messageId) : contacts;
+  const messageContacts = contacts.filter((c) => c.message_id === messageId);
   const contactedCount = messageContacts.filter((c) => latestByContact.has(c.id)).length;
   const pendingCount = messageContacts.filter((c) => !latestByContact.has(c.id)).length;
   const answeredCount = messageContacts.filter((c) => latestByContact.get(c.id)?.statusLabel?.trim() === "تم الرد").length;
@@ -88,22 +85,6 @@ function CallFollowupPage() {
     onSuccess: () => { toast.success("تم حفظ الحالة"); setStatusLabel(""); setEditingStatus(null); refresh(); },
     onError: (e) => toast.error((e as Error).message),
   });
-  const assignManual = useMutation({
-    mutationFn: (contactId: string) => assignCallFollowupContacts({ data: {
-      contactIds: [contactId], employeeIds: [manualEmployeeId], assignmentType: "manual",
-    }}),
-    onSuccess: (r) => { toast.success(`تم إسناد الرقم بنجاح`); refresh(); },
-    onError: (e) => toast.error((e as Error).message),
-  });
-  const assignAutomatic = useMutation({
-    mutationFn: () => assignCallFollowupContacts({ data: {
-      contactIds: contacts.filter((c) => !c.assigned_to).map((c) => c.id),
-      employeeIds: selectedEmployeeIds,
-      assignmentType: "automatic",
-    }}),
-    onSuccess: (r) => { toast.success(`تم توزيع ${r.count} رقم بالتساوي على الموظفين المختارين`); refresh(); },
-    onError: (e) => toast.error((e as Error).message),
-  });
   const deactivate = useMutation({
     mutationFn: (id: string) => deactivateCallFollowupStatus({ data: { id } }),
     onSuccess: () => { toast.success("تم تعطيل الحالة"); refresh(); },
@@ -117,13 +98,12 @@ function CallFollowupPage() {
     <div dir="rtl" className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold"><PhoneCall className="size-6 text-primary" /> متابعة الطلاب</h1>
-          <p className="mt-1 text-sm text-muted-foreground">إدارة الطلاب والأرقام المسندة ومتابعة نتائج التواصل.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold"><PhoneCall className="size-6 text-primary" /> متابعة المكالمات</h1>
+          <p className="mt-1 text-sm text-muted-foreground">استيراد الأرقام من الشيت وتسجيل نتيجة كل مكالمة وملاحظاتها.</p>
         </div>
         <button onClick={refresh} className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm hover:bg-accent"><RefreshCw className="size-4" /> تحديث</button>
       </div>
 
-      {data?.isStaff && (
       <section className="rounded-2xl border bg-card p-4 shadow-sm space-y-4">
         <h2 className="font-bold flex items-center gap-2"><FileSpreadsheet className="size-5 text-primary" /> 1. اختيار ملف الأرقام</h2>
         <div className="grid gap-3 md:grid-cols-[1fr_auto]">
@@ -176,7 +156,6 @@ function CallFollowupPage() {
           </div>
         )}
       </section>
-      )}
 
       {messageId && (
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -194,36 +173,6 @@ function CallFollowupPage() {
         </section>
       )}
 
-      {data?.isStaff && (
-        <section className="rounded-2xl border bg-card p-4 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h2 className="font-bold">توزيع الأرقام على الموظفين</h2><p className="mt-1 text-xs text-muted-foreground">التوزيع اليدوي لكل رقم أو التوزيع التلقائي بالتساوي.</p></div>
-            <span className="rounded-full bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-600">{contacts.filter((c) => !c.assigned_to).length} رقم غير مسند</span>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2 rounded-xl border p-3">
-              <h3 className="text-sm font-bold">التوزيع اليدوي</h3>
-              <select value={manualEmployeeId} onChange={(e) => setManualEmployeeId(e.target.value)} className="h-10 w-full rounded-lg border bg-background px-3 text-sm">
-                <option value="">اختر الموظف</option>
-                {data.teamMembers.map((m: any) => <option key={m.userId} value={m.userId}>{m.fullName} {m.teamName ? `— ${m.teamName}` : ""}</option>)}
-              </select>
-              <p className="text-xs text-muted-foreground">بعد اختيار الموظف، استخدم زر «إسناد» بجوار الرقم في قائمة الطلاب.</p>
-            </div>
-            <div className="space-y-2 rounded-xl border p-3">
-              <h3 className="text-sm font-bold">التوزيع التلقائي بالتساوي</h3>
-              <div className="max-h-32 space-y-2 overflow-auto">
-                {data.teamMembers.map((m: any) => <label key={m.userId} className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={selectedEmployeeIds.includes(m.userId)} onChange={(e) => setSelectedEmployeeIds((old) => e.target.checked ? [...old, m.userId] : old.filter((id) => id !== m.userId))} />
-                  <span>{m.fullName}</span><span className="mr-auto text-xs text-muted-foreground">{m.teamName}</span>
-                </label>)}
-                {data.teamMembers.length === 0 && <p className="text-xs text-muted-foreground">لا يوجد موظفون داخل فريق بعد. أضف الموظفين للفريق من إدارة الحسابات.</p>}
-              </div>
-              <button disabled={!selectedEmployeeIds.length || !contacts.some((c) => !c.assigned_to) || assignAutomatic.isPending} onClick={() => assignAutomatic.mutate()} className="h-10 w-full rounded-lg bg-primary px-3 text-sm font-bold text-primary-foreground disabled:opacity-50">{assignAutomatic.isPending ? "جارٍ التوزيع..." : "توزيع كل الأرقام غير المسندة"}</button>
-            </div>
-          </div>
-        </section>
-      )}
-
       <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
         <section className="rounded-2xl border bg-card p-4 shadow-sm space-y-3">
           <div className="flex items-center justify-between gap-2"><h2 className="font-bold flex items-center gap-2"><ListFilter className="size-4" /> 2. قائمة المتابعة</h2><span className="text-xs text-muted-foreground">{visibleContacts.length} رقم</span></div>
@@ -238,43 +187,14 @@ function CallFollowupPage() {
             </button>)}
           </div>
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="ابحث بالاسم أو رقم الهاتف..." className="h-10 w-full rounded-xl border bg-background px-3 text-sm" />
-          {messageContacts.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">لا توجد أرقام متاحة في هذا العرض. استورد ملفًا أو انتظر إسناد أرقام جديدة.</p> : visibleContacts.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{queue === "pending" ? "ممتاز! لا توجد أرقام متبقية في قائمة المتابعة." : "لا توجد أرقام في هذا التصنيف حاليًا."}</p> : (
+          {!messageId ? <p className="py-8 text-center text-sm text-muted-foreground">اختر ملفًا ثم استورد الأرقام لبدء المتابعة.</p> : visibleContacts.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{queue === "pending" ? "ممتاز! لا توجد أرقام متبقية في قائمة المتابعة." : "لا توجد أرقام في هذا التصنيف حاليًا."}</p> : (
             <div className="max-h-[560px] space-y-2 overflow-auto">
               {visibleContacts.map((c) => {
                 const last = latestByContact.get(c.id);
-                const assignedName = data?.teamMembers?.find((m: any) => m.userId === c.assigned_to)?.fullName;
-                return (
-                  <div key={c.id} className={`rounded-xl border p-3 transition ${selectedId === c.id ? "border-primary bg-primary/5" : ""}`}>
-                    <div className="flex items-start gap-2">
-                      <button onClick={() => { setSelectedId(c.id); setStatusId(""); setNote(""); }} className="min-w-0 flex-1 text-right hover:opacity-90">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold">{c.full_name || "بدون اسم"}</span>
-                          <span className="text-xs text-muted-foreground">{c.grade || c.source_sheet || "طالب"}{c.governorate ? ` · ${c.governorate}` : ""}</span>
-                        </div>
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                          <span dir="ltr" className="font-mono text-sm">{c.phone}</span>
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${!last ? "bg-muted text-muted-foreground" : last.statusLabel.trim() === "تم الرد" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>
-                            {!last ? <Clock3 className="size-3" /> : last.statusLabel.trim() === "تم الرد" ? <CheckCircle2 className="size-3" /> : <Clock3 className="size-3" />}
-                            {last ? last.statusLabel : "بانتظار الاتصال"}
-                          </span>
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-muted-foreground">
-                          {assignedName && <span>مسند إلى: {assignedName}</span>}
-                          {c.next_followup_at && <span>موعد المتابعة: {c.next_followup_at}</span>}
-                        </div>
-                      </button>
-                      {data?.isStaff && (
-                        <button
-                          disabled={!manualEmployeeId || assignManual.isPending}
-                          onClick={() => assignManual.mutate(c.id)}
-                          className="shrink-0 rounded-lg border border-primary/40 px-2 py-1.5 text-xs font-bold text-primary disabled:opacity-40"
-                        >
-                          {c.assigned_to ? "إعادة إسناد" : "إسناد"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
+                return <button key={c.id} onClick={() => { setSelectedId(c.id); setStatusId(""); setNote(""); }} className={`w-full rounded-xl border p-3 text-right transition hover:bg-accent ${selectedId === c.id ? "border-primary bg-primary/5" : ""}`}>
+                  <div className="flex items-center justify-between gap-2"><span className="font-bold">{c.full_name || "بدون اسم"}</span><span className="text-xs text-muted-foreground">{c.source_sheet || "الشيت"} · صف {c.source_row}</span></div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span dir="ltr" className="font-mono text-sm">{c.phone}</span><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${!last ? "bg-muted text-muted-foreground" : last.statusLabel.trim() === "تم الرد" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>{!last ? <Clock3 className="size-3" /> : last.statusLabel.trim() === "تم الرد" ? <CheckCircle2 className="size-3" /> : <Clock3 className="size-3" />}{last ? last.statusLabel : "بانتظار الاتصال"}</span></div>
+                </button>;
               })}
             </div>
           )}

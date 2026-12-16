@@ -20,6 +20,12 @@ import {
   resetTempPassword,
 } from "@/lib/mail.functions";
 import { fetchPeople } from "@/lib/queries";
+import {
+  addFollowupTeamMember,
+  createFollowupTeam,
+  getTeamManagement,
+  removeFollowupTeamMember,
+} from "@/lib/call-followup.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { roleLabel } from "@/lib/identity";
 import { Button } from "@/components/ui/button";
@@ -35,7 +41,7 @@ import {
 } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/users")({
-  head: () => ({ meta: [{ title: "إدارة الحسابات | بريد بستطهالك" }] }),
+  head: () => ({ meta: [{ title: "إدارة الموظفين والفرق | متابعة الطلاب" }] }),
   beforeLoad: ({ context }) => {
     if (context.me.role !== "supervisor") throw redirect({ to: "/inbox" });
   },
@@ -55,6 +61,11 @@ function UsersPage() {
   const people = useQuery({
     queryKey: ["people"],
     queryFn: fetchPeople,
+  });
+
+  const teams = useQuery({
+    queryKey: ["team-management"],
+    queryFn: () => getTeamManagement(),
   });
 
   const requests = useQuery({
@@ -80,6 +91,11 @@ function UsersPage() {
   const [busy, setBusy] = useState(false);
   const [resettingId, setResettingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [teamName, setTeamName] = useState("");
+  const [teamLeaderId, setTeamLeaderId] = useState("");
+  const [memberTeamId, setMemberTeamId] = useState("");
+  const [memberEmployeeId, setMemberEmployeeId] = useState("");
+  const [teamBusy, setTeamBusy] = useState(false);
 
   const filteredPeople = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -154,6 +170,58 @@ function UsersPage() {
       toast.error((err as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function submitTeam(e: React.FormEvent) {
+    e.preventDefault();
+    if (!teamName.trim() || !teamLeaderId) {
+      toast.error("اكتب اسم الفريق واختر قائد الفريق");
+      return;
+    }
+    setTeamBusy(true);
+    try {
+      await createFollowupTeam({ data: { name: teamName.trim(), leaderId: teamLeaderId } });
+      toast.success("تم إنشاء الفريق");
+      setTeamName("");
+      setTeamLeaderId("");
+      qc.invalidateQueries({ queryKey: ["team-management"] });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setTeamBusy(false);
+    }
+  }
+
+  async function submitTeamMember(e: React.FormEvent) {
+    e.preventDefault();
+    if (!memberTeamId || !memberEmployeeId) {
+      toast.error("اختر الفريق والموظف");
+      return;
+    }
+    setTeamBusy(true);
+    try {
+      await addFollowupTeamMember({ data: { teamId: memberTeamId, employeeId: memberEmployeeId } });
+      toast.success("تمت إضافة الموظف إلى الفريق");
+      setMemberEmployeeId("");
+      qc.invalidateQueries({ queryKey: ["team-management"] });
+      qc.invalidateQueries({ queryKey: ["call-followup-workspace"] });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setTeamBusy(false);
+    }
+  }
+
+  async function removeTeamMember(teamId: string, employeeId: string) {
+    if (!confirm("هل تريد إزالة الموظف من هذا الفريق؟")) return;
+    try {
+      await removeFollowupTeamMember({ data: { teamId, employeeId } });
+      toast.success("تمت إزالة الموظف من الفريق");
+      qc.invalidateQueries({ queryKey: ["team-management"] });
+      qc.invalidateQueries({ queryKey: ["call-followup-workspace"] });
+    } catch (e) {
+      toast.error((e as Error).message);
     }
   }
 
@@ -274,7 +342,7 @@ function UsersPage() {
           <div>
             <h2 className="font-bold">إنشاء حساب جديد</h2>
             <p className="text-xs text-muted-foreground">
-              إضافة عضو جديد إلى نظام المراسلات
+              إضافة حساب مدير فريق أو موظف متابعة
             </p>
           </div>
         </div>
@@ -315,7 +383,7 @@ function UsersPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="employee">موظف</SelectItem>
-                <SelectItem value="manager">مدير</SelectItem>
+                <SelectItem value="manager">قائد فريق</SelectItem>
                 <SelectItem value="supervisor">سوبر فايزر</SelectItem>
               </SelectContent>
             </Select>
@@ -349,6 +417,75 @@ function UsersPage() {
           {busy ? "جاري إنشاء الحساب..." : "إنشاء الحساب"}
         </Button>
       </form>
+
+      {/* Team management */}
+      <section className="space-y-4 rounded-xl border bg-card p-4 shadow-sm md:p-6">
+        <div>
+          <h2 className="font-bold">إدارة الفرق</h2>
+          <p className="mt-1 text-xs text-muted-foreground">أنشئ فريقًا، عيّن قائدًا له، ثم أضف الموظفين لتوزيع أرقام الطلاب عليهم.</p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <form onSubmit={submitTeam} className="space-y-3 rounded-xl border p-3">
+            <h3 className="text-sm font-bold">إنشاء فريق جديد</h3>
+            <div className="space-y-1">
+              <Label>اسم الفريق</Label>
+              <Input value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder="مثال: فريق المتابعة الأول" />
+            </div>
+            <div className="space-y-1">
+              <Label>قائد الفريق</Label>
+              <Select value={teamLeaderId} onValueChange={setTeamLeaderId}>
+                <SelectTrigger><SelectValue placeholder="اختر قائد الفريق" /></SelectTrigger>
+                <SelectContent>
+                  {(people.data ?? []).filter((p) => p.role === "manager").map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name} (@{p.username})</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button type="submit" disabled={teamBusy || !teamName.trim() || !teamLeaderId}>إنشاء الفريق</Button>
+            {(people.data ?? []).every((p) => p.role !== "manager") && <p className="text-xs text-amber-600">أنشئ حسابًا بصلاحية «قائد فريق» أولًا.</p>}
+          </form>
+          <form onSubmit={submitTeamMember} className="space-y-3 rounded-xl border p-3">
+            <h3 className="text-sm font-bold">إضافة موظف إلى فريق</h3>
+            <div className="space-y-1">
+              <Label>الفريق</Label>
+              <Select value={memberTeamId} onValueChange={setMemberTeamId}>
+                <SelectTrigger><SelectValue placeholder="اختر الفريق" /></SelectTrigger>
+                <SelectContent>{(teams.data ?? []).map((t: any) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>الموظف</Label>
+              <Select value={memberEmployeeId} onValueChange={setMemberEmployeeId}>
+                <SelectTrigger><SelectValue placeholder="اختر الموظف" /></SelectTrigger>
+                <SelectContent>
+                  {(people.data ?? []).filter((p) => p.role === "employee").map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name} (@{p.username})</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button type="submit" variant="outline" disabled={teamBusy || !memberTeamId || !memberEmployeeId}>إضافة الموظف</Button>
+          </form>
+        </div>
+        <div className="space-y-3">
+          {(teams.data ?? []).length === 0 ? (
+            <p className="rounded-lg bg-muted/40 p-4 text-center text-sm text-muted-foreground">لا توجد فرق حتى الآن.</p>
+          ) : (teams.data ?? []).map((team: any) => (
+            <div key={team.id} className="rounded-xl border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div><h3 className="font-bold">{team.name}</h3><p className="text-xs text-muted-foreground">قائد الفريق: {team.leaderName}</p></div>
+                <Badge variant="secondary">{team.members.length} موظف</Badge>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {team.members.map((m: any) => (
+                  <span key={m.userId} className="inline-flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs">
+                    {m.fullName}
+                    <button type="button" onClick={() => removeTeamMember(team.id, m.userId)} className="text-destructive" aria-label={`إزالة ${m.fullName}`}>×</button>
+                  </span>
+                ))}
+                {team.members.length === 0 && <span className="text-xs text-muted-foreground">لم تتم إضافة موظفين لهذا الفريق بعد.</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Accounts list */}
       <section className="overflow-hidden rounded-xl border bg-card shadow-sm">

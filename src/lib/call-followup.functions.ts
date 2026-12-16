@@ -333,3 +333,102 @@ export const deactivateCallFollowupStatus = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+
+
+async function requireSupervisor(ctx: Ctx) {
+  if (!(await hasRole(ctx, "supervisor"))) {
+    throw new Error("إدارة الفرق متاحة لمدير النظام فقط");
+  }
+}
+
+export const getTeamManagement = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = context as Ctx;
+    await requireSupervisor(ctx);
+    const db: any = ctx.supabase;
+    const [teamsResult, membersResult, profilesResult] = await Promise.all([
+      db.from("teams").select("id, name, leader_id, created_at").order("name"),
+      db.from("team_members").select("team_id, user_id, created_at").order("created_at"),
+      db.from("profiles").select("id, full_name, username"),
+    ]);
+    if (teamsResult.error) throw new Error(teamsResult.error.message);
+    if (membersResult.error) throw new Error(membersResult.error.message);
+    if (profilesResult.error) throw new Error(profilesResult.error.message);
+    const profiles = new Map((profilesResult.data ?? []).map((p: any) => [p.id, p]));
+    return (teamsResult.data ?? []).map((team: any) => ({
+      ...team,
+      leaderName: profiles.get(team.leader_id)?.full_name ?? "قائد فريق",
+      members: (membersResult.data ?? [])
+        .filter((m: any) => m.team_id === team.id)
+        .map((m: any) => ({
+          userId: m.user_id,
+          fullName: profiles.get(m.user_id)?.full_name ?? "موظف",
+          username: profiles.get(m.user_id)?.username ?? "",
+        })),
+    }));
+  });
+
+export const createFollowupTeam = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    name: z.string().trim().min(2).max(80),
+    leaderId: z.string().uuid(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const ctx = context as Ctx;
+    await requireSupervisor(ctx);
+    const { data: leader, error: roleError } = await ctx.supabase
+      .from("user_roles").select("user_id").eq("user_id", data.leaderId).eq("role", "manager").maybeSingle();
+    if (roleError) throw new Error(roleError.message);
+    if (!leader) throw new Error("اختر حسابًا بصلاحية قائد فريق");
+    const { data: team, error } = await ctx.supabase.from("teams").insert({
+      name: data.name,
+      leader_id: data.leaderId,
+      created_by: ctx.userId,
+    }).select("id").single();
+    if (error) throw new Error(error.message);
+    return { ok: true, teamId: team.id };
+  });
+
+export const addFollowupTeamMember = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    teamId: z.string().uuid(),
+    employeeId: z.string().uuid(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const ctx = context as Ctx;
+    await requireSupervisor(ctx);
+    const [team, employee] = await Promise.all([
+      ctx.supabase.from("teams").select("id").eq("id", data.teamId).maybeSingle(),
+      ctx.supabase.from("user_roles").select("user_id").eq("user_id", data.employeeId).eq("role", "employee").maybeSingle(),
+    ]);
+    if (team.error) throw new Error(team.error.message);
+    if (employee.error) throw new Error(employee.error.message);
+    if (!team.data) throw new Error("الفريق غير موجود");
+    if (!employee.data) throw new Error("اختر حساب موظف صالحًا");
+    const { error } = await ctx.supabase.from("team_members").insert({
+      team_id: data.teamId,
+      user_id: data.employeeId,
+      created_by: ctx.userId,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const removeFollowupTeamMember = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    teamId: z.string().uuid(),
+    employeeId: z.string().uuid(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const ctx = context as Ctx;
+    await requireSupervisor(ctx);
+    const { error } = await ctx.supabase.from("team_members")
+      .delete().eq("team_id", data.teamId).eq("user_id", data.employeeId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
