@@ -338,3 +338,83 @@ $function$;
 
 revoke all on function public.assign_call_followup_contacts(uuid[], uuid[], text) from public, anon;
 grant execute on function public.assign_call_followup_contacts(uuid[], uuid[], text) to authenticated;
+
+-- Seed a practical set of student follow-up outcomes for a fresh installation.
+insert into public.call_followup_statuses (label, sort_order)
+values
+  ('تم الاشتراك', 1),
+  ('مهتم', 2),
+  ('تم الرد', 3),
+  ('لم يرد', 4),
+  ('إعادة التواصل', 5),
+  ('غير مهتم', 6),
+  ('رقم غير صحيح', 7)
+on conflict (label) do nothing;
+
+create or replace function public.save_call_followup_log(
+  p_contact_id uuid,
+  p_status_id uuid,
+  p_note text,
+  p_next_followup_at date default null
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $function$
+declare
+  v_assigned_to uuid;
+  v_team_id uuid;
+  v_log_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'يجب تسجيل الدخول أولاً';
+  end if;
+
+  select c.assigned_to, c.assigned_team_id
+    into v_assigned_to, v_team_id
+  from public.call_followup_contacts c
+  where c.id = p_contact_id;
+
+  if not found then
+    raise exception 'الطالب غير متاح لحسابك';
+  end if;
+
+  if not (
+    v_assigned_to = auth.uid()
+    or public.has_role(auth.uid(), 'supervisor')
+    or (
+      public.has_role(auth.uid(), 'manager')
+      and exists (
+        select 1 from public.teams t
+        where t.id = v_team_id and t.leader_id = auth.uid()
+      )
+    )
+  ) then
+    raise exception 'ليس لديك صلاحية تسجيل متابعة لهذا الطالب';
+  end if;
+
+  if not exists (
+    select 1 from public.call_followup_statuses s
+    where s.id = p_status_id and s.is_active = true
+  ) then
+    raise exception 'حالة المتابعة غير متاحة';
+  end if;
+
+  insert into public.call_followup_logs
+    (contact_id, status_id, employee_id, note)
+  values
+    (p_contact_id, p_status_id, auth.uid(), coalesce(trim(p_note), ''))
+  returning id into v_log_id;
+
+  update public.call_followup_contacts
+  set next_followup_at = p_next_followup_at,
+      updated_at = now()
+  where id = p_contact_id;
+
+  return v_log_id;
+end;
+$function$;
+
+revoke all on function public.save_call_followup_log(uuid, uuid, text, date) from public, anon;
+grant execute on function public.save_call_followup_log(uuid, uuid, text, date) to authenticated;

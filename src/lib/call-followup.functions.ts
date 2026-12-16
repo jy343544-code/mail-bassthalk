@@ -296,14 +296,11 @@ export const saveCallFollowupLog = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ data, context }) => {
     const ctx = context as Ctx;
-    const db: any = ctx.supabase;
-    const { data: contact } = await db.from("call_followup_contacts").select("id, message_id").eq("id", data.contactId).maybeSingle();
-    if (!contact) throw new Error("جهة الاتصال غير موجودة");
-    await visibleMessage(ctx, contact.message_id);
-    const { data: status } = await db.from("call_followup_statuses").select("id").eq("id", data.statusId).eq("is_active", true).maybeSingle();
-    if (!status) throw new Error("حالة الاتصال غير متاحة");
-    const { error } = await db.from("call_followup_logs").insert({
-      contact_id: data.contactId, status_id: data.statusId, employee_id: ctx.userId, note: data.note.trim(),
+    const { error } = await ctx.supabase.rpc("save_call_followup_log", {
+      p_contact_id: data.contactId,
+      p_status_id: data.statusId,
+      p_note: data.note.trim(),
+      p_next_followup_at: data.nextFollowupAt ?? null,
     });
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -318,7 +315,7 @@ export const saveCallFollowupStatus = createServerFn({ method: "POST" })
     const db: any = ctx.supabase;
     const result = data.id
       ? await db.from("call_followup_statuses").update({ label: data.label, sort_order: data.sortOrder }).eq("id", data.id)
-      : await db.from("call_followup_statuses").insert({ label: data.label, sort_order: data.sortOrder, created_by: ctx.userId });
+      : await db.from("call_followup_statuses").insert({ label: data.label, sort_order: data.sortOrder });
     if (result.error) throw new Error(result.error.message);
     return { ok: true };
   });
@@ -431,4 +428,24 @@ export const removeFollowupTeamMember = createServerFn({ method: "POST" })
       .delete().eq("team_id", data.teamId).eq("user_id", data.employeeId);
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+
+export const assignCallFollowupContacts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    contactIds: z.array(z.string().uuid()).min(1).max(5000),
+    employeeIds: z.array(z.string().uuid()).min(1).max(100),
+    assignmentType: z.enum(["manual", "automatic", "reassigned"]).default("manual"),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const ctx = context as Ctx;
+    await requireStaff(ctx);
+    const { data: count, error } = await ctx.supabase.rpc("assign_call_followup_contacts", {
+      p_contact_ids: data.contactIds,
+      p_employee_ids: data.employeeIds,
+      p_assignment_type: data.assignmentType,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true, count: Number(count ?? 0) };
   });
