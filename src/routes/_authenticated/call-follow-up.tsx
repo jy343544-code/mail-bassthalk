@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PhoneCall, RefreshCw, Save, Settings2, UserRound, Phone, FileSpreadsheet, CheckCircle2, Clock3, ListFilter } from "lucide-react";
 import {
-  assignCallFollowupContacts,\n  deactivateCallFollowupStatus,
+  assignCallFollowupContacts,
+  deactivateCallFollowupStatus,
   getCallFollowupSheetPreview,
   getCallFollowupWorkspace,
   saveCallFollowupLog,
@@ -33,7 +34,9 @@ function CallFollowupPage() {
   const [statusLabel, setStatusLabel] = useState("");
   const [editingStatus, setEditingStatus] = useState<Status | null>(null);
   const [filter, setFilter] = useState("");
-  const [queue, setQueue] = useState<"pending" | "answered" | "not_answered" | "all">("pending");\n  const [manualEmployeeId, setManualEmployeeId] = useState("");\n  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
+  const [queue, setQueue] = useState<"pending" | "answered" | "not_answered" | "all">("pending");
+  const [manualEmployeeId, setManualEmployeeId] = useState("");
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
 
   const preview = useQuery({
     queryKey: ["call-followup-preview", messageId],
@@ -120,6 +123,7 @@ function CallFollowupPage() {
         <button onClick={refresh} className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm hover:bg-accent"><RefreshCw className="size-4" /> تحديث</button>
       </div>
 
+      {data?.isStaff && (
       <section className="rounded-2xl border bg-card p-4 shadow-sm space-y-4">
         <h2 className="font-bold flex items-center gap-2"><FileSpreadsheet className="size-5 text-primary" /> 1. اختيار ملف الأرقام</h2>
         <div className="grid gap-3 md:grid-cols-[1fr_auto]">
@@ -172,6 +176,7 @@ function CallFollowupPage() {
           </div>
         )}
       </section>
+      )}
 
       {messageId && (
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -237,10 +242,39 @@ function CallFollowupPage() {
             <div className="max-h-[560px] space-y-2 overflow-auto">
               {visibleContacts.map((c) => {
                 const last = latestByContact.get(c.id);
-                return <div key={c.id} className={`rounded-xl border p-3 transition ${selectedId === c.id ? "border-primary bg-primary/5" : ""}`}>\n                  <div className="flex items-start gap-2">\n                  <button onClick={() => { setSelectedId(c.id); setStatusId(""); setNote(""); }} className="min-w-0 flex-1 text-right hover:opacity-90">
-                  <div className="flex items-center justify-between gap-2"><span className="font-bold">{c.full_name || "بدون اسم"}</span><span className="text-xs text-muted-foreground">{c.grade || c.source_sheet || "طالب"}{c.governorate ? ` · ${c.governorate}` : ""}</span></div>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span dir="ltr" className="font-mono text-sm">{c.phone}</span><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${!last ? "bg-muted text-muted-foreground" : last.statusLabel.trim() === "تم الرد" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>{!last ? <Clock3 className="size-3" /> : last.statusLabel.trim() === "تم الرد" ? <CheckCircle2 className="size-3" /> : <Clock3 className="size-3" />}{last ? last.statusLabel : "بانتظار الاتصال"}</span></div>
-                </button>;
+                const assignedName = data?.teamMembers?.find((m: any) => m.userId === c.assigned_to)?.fullName;
+                return (
+                  <div key={c.id} className={`rounded-xl border p-3 transition ${selectedId === c.id ? "border-primary bg-primary/5" : ""}`}>
+                    <div className="flex items-start gap-2">
+                      <button onClick={() => { setSelectedId(c.id); setStatusId(""); setNote(""); }} className="min-w-0 flex-1 text-right hover:opacity-90">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold">{c.full_name || "بدون اسم"}</span>
+                          <span className="text-xs text-muted-foreground">{c.grade || c.source_sheet || "طالب"}{c.governorate ? ` · ${c.governorate}` : ""}</span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <span dir="ltr" className="font-mono text-sm">{c.phone}</span>
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${!last ? "bg-muted text-muted-foreground" : last.statusLabel.trim() === "تم الرد" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>
+                            {!last ? <Clock3 className="size-3" /> : last.statusLabel.trim() === "تم الرد" ? <CheckCircle2 className="size-3" /> : <Clock3 className="size-3" />}
+                            {last ? last.statusLabel : "بانتظار الاتصال"}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+                          {assignedName && <span>مسند إلى: {assignedName}</span>}
+                          {c.next_followup_at && <span>موعد المتابعة: {c.next_followup_at}</span>}
+                        </div>
+                      </button>
+                      {data?.isStaff && (
+                        <button
+                          disabled={!manualEmployeeId || assignManual.isPending}
+                          onClick={() => assignManual.mutate(c.id)}
+                          className="shrink-0 rounded-lg border border-primary/40 px-2 py-1.5 text-xs font-bold text-primary disabled:opacity-40"
+                        >
+                          {c.assigned_to ? "إعادة إسناد" : "إسناد"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
               })}
             </div>
           )}

@@ -26,23 +26,31 @@ export const getCallFollowupWorkspace = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const ctx = context as Ctx;
     const db: any = ctx.supabase;
-    const isSupervisor = await hasRole(ctx, "supervisor");
-    const isStaff = isSupervisor || await hasRole(ctx, "manager");
-    const [messages, statuses, profile, contactResult] = await Promise.all([
-      db.from("messages").select("id, subject, file_name, created_at, file_path")
+    const [messages, statuses, profile] = await Promise.all([
+      ctx.supabase.from("messages").select("id, subject, file_name, created_at, file_path")
         .not("file_path", "is", null).order("created_at", { ascending: false }).limit(100),
       db.from("call_followup_statuses").select("id, label, is_active, sort_order")
         .order("sort_order"),
       db.from("profiles").select("full_name").eq("id", ctx.userId).maybeSingle(),
-      db.from("call_followup_contacts")
-        .select("id, message_id, source_sheet, source_row, phone_index, full_name, phone, assigned_to, assigned_team_id, assigned_at, next_followup_at, governorate, grade, source")
-        .order("created_at", { ascending: false }).limit(10000),
     ]);
     if (messages.error) throw new Error(messages.error.message);
     if (statuses.error) throw new Error(statuses.error.message);
-    if (contactResult.error) throw new Error(contactResult.error.message);
-
-    const contacts: any[] = contactResult.data ?? [];
+    const isStaff = await hasRole(ctx, "supervisor") || await hasRole(ctx, "manager");
+    const allowedIds = new Set((messages.data ?? []).map((m: any) => m.id));
+    const messageIds = [...allowedIds];
+    const contacts: any[] = [];
+    for (let offset = 0; offset < messageIds.length; offset += 500) {
+      const batchIds = messageIds.slice(offset, offset + 500);
+      for (let page = 0; ; page++) {
+        const { data: batch, error: contactError } = await db.from("call_followup_contacts")
+          .select("id, message_id, source_sheet, source_row, phone_index, full_name, phone")
+          .in("message_id", batchIds).order("source_row", { ascending: true }).order("phone_index", { ascending: true })
+          .range(page * 1000, page * 1000 + 999);
+        if (contactError) throw new Error(contactError.message);
+        contacts.push(...(batch ?? []));
+        if (!batch || batch.length < 1000) break;
+      }
+    }
     const contactById = new Map(contacts.map((c: any) => [c.id, c]));
     const logs: any[] = [];
     for (let offset = 0; offset < contacts.length; offset += 500) {
@@ -59,49 +67,23 @@ export const getCallFollowupWorkspace = createServerFn({ method: "GET" })
       }
     }
     logs.sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    const employeeIds = [...new Set([
-      ...logs.map((l: any) => l.employee_id),
-      ...contacts.map((c: any) => c.assigned_to).filter(Boolean),
-    ])];
+    const visibleLogs = (logs ?? []).filter((l: any) => {
+      const c = contactById.get(l.contact_id) as any;
+      return c && (isStaff || l.employee_id === ctx.userId);
+    });
+    const employeeIds = [...new Set(visibleLogs.map((l: any) => l.employee_id))];
     const { data: profiles } = employeeIds.length
       ? await db.from("profiles").select("id, full_name").in("id", employeeIds)
       : { data: [] };
     const names = new Map((profiles ?? []).map((p: any) => [p.id, p.full_name]));
     const statusById = new Map((statuses.data ?? []).map((s: any) => [s.id, s.label]));
-
-    const { data: teams, error: teamsError } = isStaff
-      ? await db.from("teams").select("id, name, leader_id").order("name")
-      : { data: [], error: null };
-    if (teamsError) throw new Error(teamsError.message);
-    const teamIds = (teams ?? []).map((t: any) => t.id);
-    const { data: members, error: membersError } = isStaff && teamIds.length
-      ? await db.from("team_members").select("team_id, user_id").in("team_id", teamIds)
-      : { data: [], error: null };
-    if (membersError) throw new Error(membersError.message);
-    const memberIds = [...new Set((members ?? []).map((m: any) => m.user_id))];
-    const { data: memberProfiles, error: memberProfilesError } = memberIds.length
-      ? await db.from("profiles").select("id, full_name").in("id", memberIds)
-      : { data: [], error: null };
-    if (memberProfilesError) throw new Error(memberProfilesError.message);
-    const memberNames = new Map((memberProfiles ?? []).map((p: any) => [p.id, p.full_name]));
-    const teamNames = new Map((teams ?? []).map((t: any) => [t.id, t.name]));
-
     return {
-      messages: isStaff ? (messages.data ?? []).map((m: any) => ({
-        id: m.id, subject: m.subject, fileName: m.file_name, createdAt: m.created_at,
-      })) : [],
+      messages: (messages.data ?? []).map((m: any) => ({ id: m.id, subject: m.subject, fileName: m.file_name, createdAt: m.created_at })),
       statuses: (statuses.data ?? []).filter((status: any) => status.is_active),
       isStaff,
-      isSupervisor,
       profileName: profile.data?.full_name ?? "",
-      contacts,
-      teamMembers: (members ?? []).map((m: any) => ({
-        userId: m.user_id,
-        fullName: memberNames.get(m.user_id) ?? "موظف",
-        teamId: m.team_id,
-        teamName: teamNames.get(m.team_id) ?? "",
-      })),
-      logs: logs.map((l: any) => ({
+      contacts: contacts ?? [],
+      logs: visibleLogs.map((l: any) => ({
         ...l,
         employeeName: names.get(l.employee_id) ?? "موظف",
         statusLabel: statusById.get(l.status_id) ?? "حالة غير نشطة",
@@ -350,24 +332,4 @@ export const deactivateCallFollowupStatus = createServerFn({ method: "POST" })
     const { error } = await db.from("call_followup_statuses").update({ is_active: false }).eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
-  });
-
-
-export const assignCallFollowupContacts = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({
-    contactIds: z.array(z.string().uuid()).min(1).max(5000),
-    employeeIds: z.array(z.string().uuid()).min(1).max(100),
-    assignmentType: z.enum(["manual", "automatic", "reassigned"]).default("manual"),
-  }).parse(d))
-  .handler(async ({ data, context }) => {
-    const ctx = context as Ctx;
-    await requireStaff(ctx);
-    const { data: count, error } = await ctx.supabase.rpc("assign_call_followup_contacts", {
-      p_contact_ids: data.contactIds,
-      p_employee_ids: data.employeeIds,
-      p_assignment_type: data.assignmentType,
-    });
-    if (error) throw new Error(error.message);
-    return { ok: true, count: Number(count ?? 0) };
   });
