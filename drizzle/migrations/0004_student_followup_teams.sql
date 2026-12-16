@@ -175,10 +175,22 @@ create policy "employees log calls for assigned students"
 on public.call_followup_logs for insert to authenticated
 with check (
   employee_id = (select auth.uid())
-  and exists (
-    select 1 from public.call_followup_contacts c
-    where c.id = call_followup_logs.contact_id
-      and c.assigned_to = (select auth.uid())
+  and (
+    public.has_role((select auth.uid()), 'supervisor')
+    or exists (
+      select 1 from public.call_followup_contacts c
+      where c.id = call_followup_logs.contact_id
+        and (
+          c.assigned_to = (select auth.uid())
+          or (
+            public.has_role((select auth.uid()), 'manager')
+            and exists (
+              select 1 from public.teams t
+              where t.id = c.assigned_team_id and t.leader_id = (select auth.uid())
+            )
+          )
+        )
+    )
   )
 );
 

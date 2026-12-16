@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
-import { loadMe, isStaff } from "@/lib/me";
+import { loadMe } from "@/lib/me";
 import { roleLabel } from "@/lib/identity";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -83,7 +83,6 @@ function Layout() {
   const { me } = Route.useRouteContext();
   const navigate = useNavigate();
 
-  const staff = isStaff(me.role);
 
   const signOut = async () => {
     await supabase
@@ -311,14 +310,14 @@ function Layout() {
                 متابعة الطلاب
               </Link>
 
-              {staff && (
+              {true && (
                 <Link
                   to="/stats"
                   className={navClass}
                   activeProps={{ className: activeClass }}
                 >
                   <BarChart3 className="size-4" />
-                  الإحصائيات
+                  أداء المتابعة
                 </Link>
               )}
 
@@ -366,7 +365,7 @@ function Layout() {
                 <ChevronLeft className="mr-auto size-4 opacity-0 transition-opacity group-hover:opacity-60" />
               </Link>
 
-              {staff && (
+              {true && (
                 <>
                   <div className="px-3 pb-2 pt-6 text-xs font-bold text-muted-foreground">
                     التقارير والأداء
@@ -378,7 +377,7 @@ function Layout() {
                     activeProps={{ className: activeClass }}
                   >
                     <BarChart3 className="size-4" />
-                    <span>الإحصائيات</span>
+                    <span>أداء المتابعة</span>
                     <ChevronLeft className="mr-auto size-4 opacity-0 transition-opacity group-hover:opacity-60" />
                   </Link>
                 </>
