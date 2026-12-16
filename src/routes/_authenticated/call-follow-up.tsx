@@ -62,8 +62,8 @@ function CallFollowupPage() {
   const visibleContacts = messageContacts.filter((c) => {
     const last = latestByContact.get(c.id);
     const matchesQueue = queue === "all" || (queue === "pending" && !last) ||
-      (queue === "answered" && last?.statusLabel?.trim() === "تم الرد") ||
-      (queue === "not_answered" && !!last && last.statusLabel?.trim() !== "تم الرد");
+      (queue === "answered" && ["تم الرد", "مهتم", "تم الاشتراك"].includes(last?.statusLabel?.trim() ?? "")) ||
+      (queue === "not_answered" && !!last && ["لم يرد", "لم يتم الرد"].includes(last.statusLabel?.trim() ?? ""));
     const matchesSearch = !filter || c.full_name.toLowerCase().includes(filter.toLowerCase()) || c.phone.includes(filter);
     return matchesQueue && matchesSearch;
   });
@@ -179,7 +179,7 @@ function CallFollowupPage() {
       </section>
       )}
 
-      {messageId && (
+      {messageContacts.length > 0 && (
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
             { label: "إجمالي جهات الاتصال", value: messageContacts.length },

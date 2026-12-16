@@ -293,6 +293,7 @@ export const saveCallFollowupLog = createServerFn({ method: "POST" })
     contactId: z.string().uuid(),
     statusId: z.string().uuid(),
     note: z.string().trim().min(1, "اكتب تعليقًا قبل حفظ نتيجة المكالمة").max(2000),
+    nextFollowupAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
     const ctx = context as Ctx;
