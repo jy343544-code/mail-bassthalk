@@ -18,6 +18,9 @@ create table public.team_members (
   primary key (team_id, user_id)
 );
 
+create unique index if not exists team_members_one_team_per_user_idx
+  on public.team_members(user_id);
+
 alter table public.call_followup_contacts
   add column if not exists assigned_to uuid references auth.users(id) on delete set null,
   add column if not exists assigned_team_id uuid references public.teams(id) on delete set null,

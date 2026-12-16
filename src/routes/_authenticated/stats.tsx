@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export const Route = createFileRoute("/_authenticated/stats")({
-  head: () => ({ meta: [{ title: "الإحصائيات | بريد بستطهالك" }] }),
+  head: () => ({ meta: [{ title: "إحصائيات متابعة الطلاب" }] }),
   beforeLoad: ({ context }) => {
     if (!isStaff(context.me.role)) throw redirect({ to: "/inbox" });
   },
@@ -110,7 +110,7 @@ function Stats() {
         <div>
           <h1 className="text-2xl font-bold">لوحة الإحصائيات</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            نظرة عامة على نشاط المراسلات وأداء النظام
+            نظرة عامة على أداء الفريق ومتابعة الطلاب
           </p>
         </div>
 
@@ -159,7 +159,7 @@ function Stats() {
         <section className="rounded-xl border bg-card p-4 shadow-sm lg:col-span-2 md:p-6">
           <div className="mb-6 flex items-center justify-between gap-3">
             <div>
-              <h2 className="font-bold">حركة الرسائل</h2>
+              <h2 className="font-bold">نشاط المتابعة</h2>
               <p className="mt-1 text-xs text-muted-foreground">
                 عدد الرسائل خلال آخر 14 يومًا
               </p>
@@ -178,7 +178,7 @@ function Stats() {
                 <div
                   key={d.day}
                   className="group flex min-w-0 flex-1 flex-col items-center justify-end gap-2"
-                  title={`${d.day}: ${d.count} رسالة`}
+                  title={`${d.day}: ${d.count} عملية متابعة`}
                 >
                   <span className="text-[10px] font-semibold text-muted-foreground">
                     {d.count > 0 ? d.count : ""}

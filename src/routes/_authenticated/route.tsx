@@ -12,7 +12,7 @@ import {
   Inbox,
   KeyRound,
   LogOut,
-  Mail,
+  GraduationCap,
   PenSquare,
   Send,
   Users,
@@ -137,7 +137,7 @@ function Layout() {
         <div className="flex min-w-0 items-center gap-3">
 
           <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand text-white shadow-md">
-            <Mail className="size-5" />
+            <GraduationCap className="size-5" />
           </div>
 
           <div className="min-w-0">
@@ -146,7 +146,7 @@ function Layout() {
             </div>
 
             <div className="hidden text-xs opacity-70 sm:block">
-              البريد والتواصل الداخلي
+              نظام إدارة ومتابعة الطلاب
             </div>
           </div>
 
@@ -308,7 +308,7 @@ function Layout() {
 
               <Link to="/call-follow-up" className={navClass} activeProps={{ className: activeClass }}>
                 <PhoneCall className="size-4" />
-                متابعة المكالمات
+                متابعة الطلاب
               </Link>
 
               {staff && (
@@ -340,7 +340,7 @@ function Layout() {
             <nav className="hidden flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4 md:flex">
 
               <div className="px-3 pb-2 pt-2 text-xs font-bold text-muted-foreground">
-                البريد الإلكتروني
+                التواصل الداخلي
               </div>
 
               {folders.map((folder) => (
@@ -362,7 +362,7 @@ function Layout() {
 
               <Link to="/call-follow-up" className={navClass} activeProps={{ className: activeClass }}>
                 <PhoneCall className="size-4 shrink-0" />
-                <span>متابعة المكالمات</span>
+                <span>متابعة الطلاب</span>
                 <ChevronLeft className="mr-auto size-4 opacity-0 transition-opacity group-hover:opacity-60" />
               </Link>
 
@@ -430,7 +430,7 @@ function Layout() {
                   </div>
 
                   <div className="mt-1 truncate text-[11px] text-muted-foreground">
-                    بستطهالك Mail
+                    Student Follow-up System
                   </div>
                 </div>
 

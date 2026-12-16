@@ -13,10 +13,10 @@ export const Route = createFileRoute("/auth")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "تسجيل الدخول | بريد بستطهالك" },
-      { name: "description", content: "سجّل دخولك إلى البريد الداخلي لشركة بستطهالك" },
-      { property: "og:title", content: "تسجيل الدخول | بريد بستطهالك" },
-      { property: "og:description", content: "سجّل دخولك إلى البريد الداخلي لشركة بستطهالك" },
+      { title: "تسجيل الدخول | متابعة الطلاب" },
+      { name: "description", content: "سجّل دخولك إلى نظام متابعة الطلاب لشركة بستطهالك" },
+      { property: "og:title", content: "تسجيل الدخول | متابعة الطلاب" },
+      { property: "og:description", content: "سجّل دخولك إلى نظام متابعة الطلاب لشركة بستطهالك" },
     ],
   }),
   component: AuthPage,
@@ -79,7 +79,7 @@ function AuthPage() {
         <div className="flex min-h-[620px] flex-col justify-center p-7 sm:p-10">
           <div className="mb-8 flex items-center gap-3 md:hidden">
             <img src="/brand-mark.svg" alt="شعار بستطهالك" className="size-11 rounded-2xl" />
-            <div><p className="font-bold">بستطهالك</p><p className="text-xs text-slate-400">البريد الداخلي</p></div>
+            <div><p className="font-bold">بستطهالك</p><p className="text-xs text-slate-400">نظام متابعة الطلاب</p></div>
           </div>
           <div className="mb-8">
             <div className="mb-4 inline-flex size-12 items-center justify-center rounded-2xl border border-violet-400/20 bg-violet-400/10 text-violet-200"><LockKeyhole className="size-5" /></div>
