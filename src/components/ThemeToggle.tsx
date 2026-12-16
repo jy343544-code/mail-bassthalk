@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 
 export function ThemeToggle() {
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true);
   useEffect(() => {
     const saved = localStorage.getItem("theme");
-    const d = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    // Dark navy is the product default; respect an explicit saved preference.
+    const d = saved ? saved === "dark" : true;
     setDark(d);
     document.documentElement.classList.toggle("dark", d);
   }, []);

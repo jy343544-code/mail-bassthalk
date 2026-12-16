@@ -5,7 +5,7 @@ export const usernameToEmail = (username: string) =>
 export type AppRole = "supervisor" | "manager" | "employee";
 
 export const roleLabel: Record<AppRole, string> = {
-  supervisor: "سوبر فايزر",
-  manager: "مدير",
-  employee: "موظف",
+  supervisor: "مدير النظام",
+  manager: "قائد فريق",
+  employee: "موظف متابعة",
 };
